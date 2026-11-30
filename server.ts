@@ -41,9 +41,9 @@ interface MarketFeedResult {
 type AoTimeframe = 'M5';
 const AO_TIMEFRAME_ORDER: AoTimeframe[] = ['M5'];
 
-type CisdTimeframe = 'M15';
+type CisdTimeframe = 'M15' | 'H4';
 const CISD_TIMEFRAME_ORDER: CisdTimeframe[] = ['M15'];
-const CISD_CHART_TIMEFRAMES: CisdTimeframe[] = ['M15'];
+const CISD_CHART_TIMEFRAMES: CisdTimeframe[] = ['H4', 'M15'];
 
 type StochSide = 'OVER_80' | 'UNDER_20';
 
@@ -1915,10 +1915,33 @@ const YAHOO_CISD_PARAMS: Record<
     cacheMs: number;
   }
 > = {
+  H4: {
+    interval: '1h',
+    range: '60d',
+    bucketMinutes: 240,
+    xmBucketHours: 4,
+    maxAgeMinutes: 300,
+    cacheMs: 3000,
+  },
   M15: { interval: '15m', range: '15d', bucketMinutes: 15, maxAgeMinutes: 45, cacheMs: 1500 },
 };
 
-function formatCisdTimeLabel(date: Date, _timeframe: CisdTimeframe): string {
+function formatCisdTimeLabel(date: Date, timeframe: CisdTimeframe): string {
+  if (timeframe === 'H4') {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Bangkok',
+    }).formatToParts(date);
+    const day = parts.find((p) => p.type === 'day')?.value || '';
+    const month = parts.find((p) => p.type === 'month')?.value || '';
+    const hour = parts.find((p) => p.type === 'hour')?.value || '';
+    const minute = parts.find((p) => p.type === 'minute')?.value || '';
+    return `${day}/${month} ${hour}:${minute}`;
+  }
   return formatTimeLabel(date);
 }
 
@@ -2492,6 +2515,7 @@ const cfdStreamState: {
   barsM1: Map<number, StreamOhlcBar>;
   barsM5: Map<number, StreamOhlcBar>;
   barsM15: Map<number, StreamOhlcBar>;
+  barsH4: Map<number, StreamOhlcBar>;
   ws: any;
   reconnectTimer: NodeJS.Timeout | null;
 } = {
@@ -2507,6 +2531,7 @@ const cfdStreamState: {
   barsM1: new Map(),
   barsM5: new Map(),
   barsM15: new Map(),
+  barsH4: new Map(),
   ws: null,
   reconnectTimer: null,
 };
@@ -2586,6 +2611,7 @@ function connectCfdWebSocket() {
   cfdStreamState.barsM1.clear();
   cfdStreamState.barsM5.clear();
   cfdStreamState.barsM15.clear();
+  cfdStreamState.barsH4.clear();
 
   let ws: any;
   try {
@@ -2606,6 +2632,7 @@ function connectCfdWebSocket() {
   const cs1 = `cs1_${suffix}`;
   const cs5 = `cs5_${suffix}`;
   const cs15 = `cs15_${suffix}`;
+  const cs240 = `cs240_${suffix}`;
 
   ws.onopen = () => {
     cfdStreamState.connected = true;
@@ -2626,6 +2653,10 @@ function connectCfdWebSocket() {
     sendTvPacket(ws, 'chart_create_session', [cs15, '']);
     sendTvPacket(ws, 'resolve_symbol', [cs15, 'sds_sym_15', resolvedSpec]);
     sendTvPacket(ws, 'create_series', [cs15, 'sds_15', 's1', 'sds_sym_15', '15', 140, '']);
+
+    sendTvPacket(ws, 'chart_create_session', [cs240, '']);
+    sendTvPacket(ws, 'resolve_symbol', [cs240, 'sds_sym_240', resolvedSpec]);
+    sendTvPacket(ws, 'create_series', [cs240, 'sds_240', 's1', 'sds_sym_240', '240', 140, '']);
   };
 
   ws.onmessage = (ev: any) => {
@@ -2686,6 +2717,9 @@ function connectCfdWebSocket() {
           if (payload.sds_15?.s) {
             applyTvSeriesUpdate(cfdStreamState.barsM15, payload.sds_15.s);
           }
+          if (payload.sds_240?.s) {
+            applyTvSeriesUpdate(cfdStreamState.barsH4, payload.sds_240.s);
+          }
         } else if (msg.m === 'symbol_error' || msg.m === 'series_error') {
           scheduleCfdReconnect(1500, true);
           return;
@@ -2718,8 +2752,9 @@ setInterval(() => {
   }
 }, 10000);
 
-function getCfdStreamBars(_timeframe: CisdTimeframe): StreamOhlcBar[] {
-  return [...cfdStreamState.barsM15.values()].sort((a, b) => a.tsSec - b.tsSec);
+function getCfdStreamBars(timeframe: CisdTimeframe): StreamOhlcBar[] {
+  const map = timeframe === 'H4' ? cfdStreamState.barsH4 : cfdStreamState.barsM15;
+  return [...map.values()].sort((a, b) => a.tsSec - b.tsSec);
 }
 
 function getCfdStreamM1Bars(): StreamOhlcBar[] {
@@ -2923,8 +2958,8 @@ async function getLiveCisdFeed(
   timeframe: CisdTimeframe = 'M15',
   forceFresh = false
 ): Promise<M15MarketFeedResult> {
-  // Priority 1: XM MT5 Live Bridge EA (100% matching XM US100Cash# bars & Bid price)
-  if (isXmBridgeActive()) {
+  // Priority 1: XM MT5 Live Bridge EA (100% matching XM US100Cash# M15 bars & Bid price)
+  if (timeframe === 'M15' && isXmBridgeActive()) {
     const rawBridgeBars = xmBridgeState.barsByTf.M15;
 
     const bridgeFeed = buildCisdFeedFromBars({
@@ -4634,7 +4669,7 @@ async function startServer() {
       return;
     }
     if (!CISD_CHART_TIMEFRAMES.includes(rawTf)) {
-      res.status(400).json({ error: 'รองรับเฉพาะ Timeframe M15 สำหรับระบบ CISD' });
+      res.status(400).json({ error: 'รองรับเฉพาะ Timeframe H4 และ M15 สำหรับระบบ CISD' });
       return;
     }
     try {
@@ -5097,9 +5132,13 @@ async function startServer() {
     const mode = body.mode === 'live' ? 'live' : 'sim';
     const timestampIso = String(body.timestampIso || new Date().toISOString());
 
-    // M5 is removed completely; never trigger M5 notifications
-    if (timeframe === 'M5') {
-      res.json({ ok: false, skipped: true, reason: 'm5_removed' });
+    // M5 is removed and H4 is view-only; never trigger M5 or H4 notifications
+    if (timeframe === 'M5' || timeframe === 'H4') {
+      res.json({
+        ok: false,
+        skipped: true,
+        reason: timeframe === 'H4' ? 'h4_view_only' : 'm5_removed',
+      });
       return;
     }
 
