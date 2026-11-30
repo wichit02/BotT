@@ -175,6 +175,7 @@ export default function App() {
             body: JSON.stringify({
               ...saved,
               telegramChatId: SYSTEM_TELEGRAM_CHAT_ID,
+              autoRestored: true,
             }),
           });
           if (restoreRes.ok) {

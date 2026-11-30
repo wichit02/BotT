@@ -189,6 +189,7 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
   );
   const [serverTelegramSenderEnabled, setServerTelegramSenderEnabled] = useState<boolean>(true);
   const [serverGithubSyncActive, setServerGithubSyncActive] = useState<boolean>(false);
+  const [serverLabel, setServerLabel] = useState<string>('');
   const [togglingTelegramSender, setTogglingTelegramSender] = useState<boolean>(false);
   const [serverSubscribersCount, setServerSubscribersCount] = useState<number>(0);
   const [serverLastCheckedAt, setServerLastCheckedAt] = useState<string | null>(null);
@@ -379,6 +380,9 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
       }
       if (typeof data.githubAutoSyncActive === 'boolean') {
         setServerGithubSyncActive(data.githubAutoSyncActive);
+      }
+      if (typeof data.serverLabel === 'string') {
+        setServerLabel(data.serverLabel);
       }
       if (typeof data.subscribersCount === 'number') {
         setServerSubscribersCount(data.subscribersCount);
@@ -2426,7 +2430,7 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
         {/* Telegram Connection Row */}
         <div className="space-y-2 pt-0.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-slate-500 dark:text-slate-400">Telegram:</span>
               <span
                 className={`font-semibold ${
@@ -2445,6 +2449,11 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
                   ? 'เชื่อมต่อแล้ว (ส่งทุกสัญญาณ)'
                   : 'เชื่อมต่อแล้ว (สำรอง)'}
               </span>
+              {serverLabel && (
+                <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                  {serverLabel}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-3">
@@ -2480,7 +2489,13 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
 
           {effectiveTelegramConfigured && serverTelegramSenderEnabled && serverGithubSyncActive && (
             <p className="rounded-lg border border-amber-200/80 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/40 px-3 py-2 text-[11px] leading-relaxed text-amber-900 dark:text-amber-200">
-              พบการซิงค์โค้ดขึ้น GitHub/Render อยู่ — หากเปิดเซิร์ฟเวอร์อื่น (เช่น Render) ใช้ Bot Token เดียวกันพร้อมกัน แนะนำกด <strong>&ldquo;ปิดส่งจากเครื่องนี้&rdquo;</strong> เพื่อป้องกันข้อความเข้า Telegram ซ้ำ 2 เด้ง
+              พบการซิงค์โค้ดขึ้น GitHub/Render อยู่ — หากเปิดเซิร์ฟเวอร์อื่น (เช่น Render หรือลิงก์แชร์) ใช้ Bot Token เดียวกันพร้อมกัน แนะนำกด <strong>&ldquo;ปิดส่งจากเครื่องนี้&rdquo;</strong> เพื่อป้องกันข้อความเข้า Telegram ซ้ำ 2 เด้ง
+            </p>
+          )}
+
+          {effectiveTelegramConfigured && !serverTelegramSenderEnabled && (
+            <p className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+              เครื่องนี้ ({serverLabel || 'AI Studio'}) ปิดการส่งเข้า Telegram แล้ว — หากใน Telegram ยังมีข้อความเด้งซ้ำหรือขึ้นหัวข้อเก่า (เช่น ท่า T01) แปลว่ายังมีเซิร์ฟเวอร์ตัวอื่น (เช่น ลิงก์แชร์ Shared Link เก่า หรือ Render อีกตัว) ถือ Bot Token เดิมอยู่ แนะนำกด <strong>/revoke</strong> ขอ Token ใหม่ใน @BotFather แล้วนำมาใส่เฉพาะเซิร์ฟเวอร์หลักตัวเดียวครับ
             </p>
           )}
         </div>
