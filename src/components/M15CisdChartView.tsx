@@ -574,12 +574,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   );
 
   useEffect(() => {
+    if (alertsDisabled) return;
     void syncServerMonitorStatus();
     const id = window.setInterval(() => {
       void syncServerMonitorStatus();
     }, 10000);
     return () => window.clearInterval(id);
-  }, [syncServerMonitorStatus]);
+  }, [alertsDisabled, syncServerMonitorStatus]);
 
   const fetchLiveCisdBars = useCallback(
     async (
@@ -1226,14 +1227,14 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
             </span>
           </div>
 
-          {onOpenStatusWindow && !isWebMode && !alertsDisabled && (
+          {onOpenStatusWindow && !isWebMode && (
             <button
               type="button"
               onClick={onOpenStatusWindow}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-950/50 px-3 text-xs font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap shrink-0 transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/60"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              สถานะ M15/M1
+              สถานะ H4/M15
             </button>
           )}
         </div>
@@ -1295,7 +1296,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    unlockAudioAlert();
+                    if (!alertsDisabled) unlockAudioAlert();
                     setIsPlaying((p) => !p);
                   }}
                   className={`inline-flex h-10 items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors ${
@@ -1311,7 +1312,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    unlockAudioAlert();
+                    if (!alertsDisabled) unlockAudioAlert();
                     advanceBar();
                   }}
                   aria-label={`แท่งถัดไป ${activeTimeframe}`}
