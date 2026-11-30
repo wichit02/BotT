@@ -415,7 +415,7 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
       trigger10sSound(signal);
 
       setLatestAlertBanner(
-        `${mode === 'sim' ? '[จำลอง] ' : ''}ท่า T01 ${signal}${roundTag} · ${condLabel} (${stochK.toFixed(
+        `${mode === 'sim' ? '[จำลอง] ' : ''}${signal === 'BUY' ? '🟢' : '🔴'} Stoch ปิด 20 (${signal}${roundTag}) · ${condLabel} (${stochK.toFixed(
           2
         )}) · ปิด ${closePrice.toFixed(spec.digits)} (${timeLabel})`
       );
@@ -1586,7 +1586,8 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
               )}
               <span>
                 {alertToast.mode === 'sim' ? '[จำลอง] ' : '[กราฟจริง] '}
-                ท่า T01 {alertToast.side === 'UNDER_20' ? 'BUY' : 'SELL'} (รอบ {alertToast.t01Round}) ·{' '}
+                {alertToast.side === 'UNDER_20' ? '🟢 Stoch ปิด 20' : '🔴 Stoch ปิด 20'} (
+                {alertToast.side === 'UNDER_20' ? 'BUY' : 'SELL'} รอบ {alertToast.t01Round}) ·{' '}
                 {alertToast.side === 'UNDER_20' ? 'M15 ขึ้น + M1 < 20' : 'M15 ลง + M1 > 80'} (Stoch{' '}
                 {alertToast.stochK.toFixed(2)}) · ปิด {alertToast.price.toFixed(spec.digits)}
               </span>

@@ -231,9 +231,7 @@ export async function dispatchMobileSignalNotification(params: {
         typeof params.stochK === 'number' && Number.isFinite(params.stochK)
           ? params.stochK.toFixed(2)
           : '-';
-      const roundLabel =
-        params.t01Round && params.t01Round > 0 ? ` (รอบ ${params.t01Round})` : '';
-      title = `${modePrefix}ท่า T01 ${params.signal}${roundLabel}: ${params.symbol}`;
+      title = `${modePrefix}${params.signal === 'SELL' ? '🔴' : '🟢'} Stoch ปิด 20`;
       body = `${params.symbol} ${
         params.signal === 'BUY'
           ? 'M15 CISD ขึ้น + M1 Stoch < 20'
