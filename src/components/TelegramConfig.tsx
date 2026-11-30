@@ -59,7 +59,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
     'M15',
   ]);
   const [stochM1Enabled, setStochM1Enabled] = useState<boolean>(true);
-  const [m15StandaloneAlerts, setM15StandaloneAlerts] = useState<boolean>(false);
+  const [m15StandaloneAlerts, setM15StandaloneAlerts] = useState<boolean>(true);
 
   const [hasSavedToken, setHasSavedToken] = useState(false);
   const [savedTokenMasked, setSavedTokenMasked] = useState('');
@@ -692,7 +692,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
                 className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-600 dark:border-slate-600 dark:bg-slate-900"
               />
               <span>
-                แจ้งเตือนตอน M15 CISD จบแยกต่างหากด้วย (ปกติปิด — ระบบจะเตือนเมื่อครบ M15 CISD + M1 Stoch ตามท่า T01)
+                แจ้งเตือนตอน M15 CISD จบแท่งด้วย (เปิดใช้งาน — แจ้งเตือนทั้งจังหวะ M15 CISD จบแท่ง และเมื่อ M1 Stoch เข้าโซน 20/80 ตามท่า T01)
               </span>
             </label>
           </div>

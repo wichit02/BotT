@@ -160,6 +160,16 @@ function formatTimeframeCountdown(timeframe: CisdTimeframe): string {
   return `${mm}:${ss}`;
 }
 
+const globalAlertedCisdLiveBars = new Set<string>();
+
+function markGlobalAlertedCisdBar(key: string) {
+  globalAlertedCisdLiveBars.add(key);
+  if (globalAlertedCisdLiveBars.size > 200) {
+    const first = globalAlertedCisdLiveBars.values().next().value;
+    if (first) globalAlertedCisdLiveBars.delete(first);
+  }
+}
+
 export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   customPrefix,
   onSignalDetected,
@@ -205,7 +215,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   const [mobileNotifyHint, setMobileNotifyHint] = useState<string | null>(null);
   const [mobileNotifySuccess, setMobileNotifySuccess] = useState<string | null>(null);
   const [serverM15Enabled, setServerM15Enabled] = useState<boolean>(true);
-  const [serverM15Standalone, setServerM15Standalone] = useState<boolean>(false);
+  const [serverM15Standalone, setServerM15Standalone] = useState<boolean>(true);
   const [t01Bias, setT01Bias] = useState<'BUY' | 'SELL' | null>(null);
   const [t01WaitingReset, setT01WaitingReset] = useState<boolean>(false);
   const [t01RoundCount, setT01RoundCount] = useState<number>(0);
@@ -220,7 +230,10 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   const [copiedBridgeUrl, setCopiedBridgeUrl] = useState(false);
   const [alertToast, setAlertToast] = useState<AlertToastFeedback | null>(null);
 
-  const serverM15StandaloneRef = useRef<boolean>(false);
+  const serverM15StandaloneRef = useRef<boolean>(true);
+  const isFetchingLiveRef = useRef<boolean>(false);
+  const onSignalDetectedRef = useRef(onSignalDetected);
+  onSignalDetectedRef.current = onSignalDetected;
 
   const countdownRef = useRef<number | null>(null);
   const tickFlashTimerRef = useRef<number | null>(null);
@@ -540,7 +553,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         );
       });
 
-      onSignalDetected({
+      onSignalDetectedRef.current({
         id: `${tf}-${sym}-${timestampIso}-${Math.random().toString(36).slice(2, 7)}`,
         timestamp: timeStr,
         symbol: sym,
@@ -557,7 +570,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         syncedToSheet: false,
       });
     },
-    [alertsDisabled, customPrefix, onSignalDetected, trigger10sSound]
+    [alertsDisabled, customPrefix, trigger10sSound]
   );
 
   useEffect(() => {
@@ -574,6 +587,8 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       targetTf: CisdTimeframe,
       options?: { updateChart?: boolean; fresh?: boolean; showSpinner?: boolean }
     ) => {
+      if (isFetchingLiveRef.current && !options?.fresh) return;
+      isFetchingLiveRef.current = true;
       const updateChart = options?.updateChart ?? true;
       const freshParam = options?.fresh ? '&fresh=1' : '';
       const showSpinner = options?.showSpinner ?? false;
@@ -615,11 +630,12 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
           if (latestClosedBar) {
             const prevClosedIso = lastKnownClosedIsoRef.current[targetTf];
             lastKnownClosedIsoRef.current[targetTf] = latestClosedBar.timestampIso;
+            const isInitialSync = prevClosedIso === undefined;
             const isJustClosed =
-              prevClosedIso !== undefined && prevClosedIso !== latestClosedBar.timestampIso;
+              !isInitialSync && prevClosedIso !== latestClosedBar.timestampIso;
             const tfMinutes = CISD_TIMEFRAME_MAP[targetTf]?.minutes || 15;
             const candidates = isJustClosed
-              ? [latestClosedBar, priorClosedBar]
+              ? [priorClosedBar, latestClosedBar]
               : [latestClosedBar];
 
             for (const closedBar of candidates) {
@@ -629,7 +645,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
               const closeAgeMinutes = (Date.now() - barCloseMs) / 60000;
               const withinTimingWindow = isJustClosed
                 ? closeAgeMinutes <= tfMinutes * 2
-                : closeAgeMinutes >= -0.5 && closeAgeMinutes <= tfMinutes;
+                : closeAgeMinutes >= -0.5 && closeAgeMinutes <= 1.5;
 
               if (withinTimingWindow) {
                 const key = `${targetTf}-${targetSymbol}-${closedBar.timestampIso}-${closedBar.cisdSignal}`;
@@ -638,8 +654,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                   (directionFilter === 'buy_only' && closedBar.cisdSignal === 'BUY') ||
                   (directionFilter === 'sell_only' && closedBar.cisdSignal === 'SELL');
 
-                if (shouldNotify && !alertedLiveBarsRef.current.has(key)) {
+                if (
+                  shouldNotify &&
+                  !alertedLiveBarsRef.current.has(key) &&
+                  !globalAlertedCisdLiveBars.has(key)
+                ) {
                   alertedLiveBarsRef.current.add(key);
+                  markGlobalAlertedCisdBar(key);
                   emitCisdAlert(
                     targetSymbol,
                     targetTf,
@@ -661,6 +682,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
           setLiveError(err?.message || `เชื่อมต่อฟีดกราฟจริง ${targetTf} ไม่สำเร็จ`);
         }
       } finally {
+        isFetchingLiveRef.current = false;
         if (updateChart) {
           setIsLoadingLive(false);
         }
@@ -1987,7 +2009,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
 
           <div className="rounded-xl bg-[#0d1629] dark:bg-[#080d1a] dark:border dark:border-slate-800 px-3.5 py-3 text-xs leading-relaxed text-slate-200">
             {serverM15Standalone ? (
-              'เปิดโหมดแจ้งเตือน M15 CISD แยกต่างหาก + ส่งต่อให้ M1 Stoch ท่า T01'
+              'เปิดแจ้งเตือน M15 CISD ทันทีเมื่อจบแท่ง + ส่งต่อให้ M1 Stoch ท่า T01'
             ) : t01Bias === 'BUY' ? (
               t01WaitingReset ? (
                 `Step 1 M15 CISD ขาขึ้น พร้อมแล้ว · แจ้งเตือน M1 < 20 รอบ ${t01RoundCount} แล้ว (รอ M1 > 80 รีเซ็ตรอบ ${

@@ -2460,7 +2460,7 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
               <span>
                 {serverSubscribersCount > 0
                   ? `อุปกรณ์รับ Web Push เชื่อมต่ออยู่ ${serverSubscribersCount} เครื่อง`
-                  : 'แจ้งเตือน 1 ครั้งต่อฝั่ง (>80 รอปิด <20 จึงจะเตือนซ้ำได้)'}
+                  : 'แจ้งเตือนทั้ง M15 CISD จบแท่ง และ M1 Stoch ท่า T01 (1 ครั้งต่อฝั่ง)'}
               </span>
               {serverLastCheckedAt && (
                 <span className="font-mono tabular-nums">

@@ -190,6 +190,7 @@ interface PersistedServerState {
   enabled: boolean;
   m15Enabled: boolean;
   m15StandaloneAlerts: boolean;
+  m15StandaloneDefaultedV2?: boolean;
   stochM1Enabled: boolean;
   stochM1Direction: 'both' | 'over80_only' | 'under20_only';
   stochM1LastSide: StochSide | null;
@@ -287,14 +288,16 @@ function loadPersistedState(): PersistedServerState {
           ? parsed.vapidKeys
           : webpush.generateVAPIDKeys();
 
-      return {
+      const migratedState: PersistedServerState = {
         vapidKeys,
         enabled: false,
         m15Enabled: typeof parsed.m15Enabled === 'boolean' ? parsed.m15Enabled : true,
         m15StandaloneAlerts:
+          parsed.m15StandaloneDefaultedV2 === true &&
           typeof parsed.m15StandaloneAlerts === 'boolean'
             ? parsed.m15StandaloneAlerts
-            : false,
+            : true,
+        m15StandaloneDefaultedV2: true,
         stochM1Enabled:
           typeof parsed.stochM1Enabled === 'boolean' ? parsed.stochM1Enabled : true,
         stochM1Direction:
@@ -404,6 +407,10 @@ function loadPersistedState(): PersistedServerState {
         githubLastError:
           typeof parsed.githubLastError === 'string' ? parsed.githubLastError : null,
       };
+      if (parsed.m15StandaloneDefaultedV2 !== true) {
+        savePersistedState(migratedState);
+      }
+      return migratedState;
     }
   } catch {
     // Fall back to fresh default state
@@ -418,7 +425,8 @@ function loadPersistedState(): PersistedServerState {
     vapidKeys,
     enabled: false,
     m15Enabled: true,
-    m15StandaloneAlerts: false,
+    m15StandaloneAlerts: true,
+    m15StandaloneDefaultedV2: true,
     stochM1Enabled: true,
     stochM1Direction: 'both',
     stochM1LastSide: null,
@@ -4823,6 +4831,7 @@ async function startServer() {
     }
     if (typeof body.m15StandaloneAlerts === 'boolean') {
       persisted.m15StandaloneAlerts = body.m15StandaloneAlerts;
+      persisted.m15StandaloneDefaultedV2 = true;
     }
     if (typeof body.stochM1Enabled === 'boolean') {
       persisted.stochM1Enabled = body.stochM1Enabled;
@@ -5170,18 +5179,25 @@ async function startServer() {
         if (roundKey) markLiveSignalDispatched(roundKey, false);
         syncPersistence();
       } else {
-        if (monitorRuntime.dispatchedLiveSignalKeys.has(canonicalLiveKey)) {
-          const existingEv = persisted.events.find(
-            (e) => e.id.includes(timestampIso) && e.signal === signal
-          );
+        const existingCisdEv = persisted.events.find(
+          (e) =>
+            (e.strategy === strategy || (!e.strategy && strategy === 'CISD')) &&
+            e.id.includes(timestampIso) &&
+            e.signal === signal
+        );
+        if (
+          monitorRuntime.dispatchedLiveSignalKeys.has(canonicalLiveKey) ||
+          persisted.dispatchedKeys.includes(canonicalLiveKey) ||
+          Boolean(existingCisdEv)
+        ) {
           res.json({
             ok: true,
             deduplicated: true,
             deliveredWebPushCount:
-              existingEv?.deliveredWebPushCount ?? persisted.subscriptions.length,
-            deliveredToNtfy: existingEv?.deliveredToNtfy ?? false,
-            deliveredToTelegram: existingEv?.deliveredToTelegram ?? false,
-            telegramError: existingEv?.telegramError,
+              existingCisdEv?.deliveredWebPushCount ?? persisted.subscriptions.length,
+            deliveredToNtfy: existingCisdEv?.deliveredToNtfy ?? false,
+            deliveredToTelegram: existingCisdEv?.deliveredToTelegram ?? false,
+            telegramError: existingCisdEv?.telegramError,
             telegramMissingToken: !persisted.telegramBotToken,
           });
           return;
