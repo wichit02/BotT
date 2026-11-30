@@ -199,6 +199,7 @@ interface PersistedServerState {
   t01BiasBarIso: string | null;
   t01BiasCloseIso: string | null;
   t01BiasCisdLevel: number | null;
+  t01BiasFeedProvider?: 'xm_bridge' | 'cfd_ws' | 'yahoo_fallback' | null;
   t01WaitingReset: boolean;
   t01RoundCount: number;
   t01LastAlertBarIso: string | null;
@@ -324,6 +325,12 @@ function loadPersistedState(): PersistedServerState {
           typeof parsed.t01BiasCisdLevel === 'number' && Number.isFinite(parsed.t01BiasCisdLevel)
             ? parsed.t01BiasCisdLevel
             : null,
+        t01BiasFeedProvider:
+          parsed.t01BiasFeedProvider === 'xm_bridge' ||
+          parsed.t01BiasFeedProvider === 'cfd_ws' ||
+          parsed.t01BiasFeedProvider === 'yahoo_fallback'
+            ? parsed.t01BiasFeedProvider
+            : null,
         t01WaitingReset:
           typeof parsed.t01WaitingReset === 'boolean' ? parsed.t01WaitingReset : false,
         t01RoundCount:
@@ -435,6 +442,7 @@ function loadPersistedState(): PersistedServerState {
     t01BiasBarIso: null,
     t01BiasCloseIso: null,
     t01BiasCisdLevel: null,
+    t01BiasFeedProvider: null,
     t01WaitingReset: false,
     t01RoundCount: 0,
     t01LastAlertBarIso: null,
@@ -489,6 +497,7 @@ webpush.setVapidDetails(
 );
 
 const monitorRuntime = {
+  serverBootMs: Date.now(),
   lastCheckedAt: null as string | null,
   lastCheckedMs: 0,
   isRunningCycle: false,
@@ -3722,6 +3731,14 @@ async function broadcastWebPush(payload: {
 
 async function runBackgroundMonitorCycle() {
   if ((!persisted.stochM1Enabled && !persisted.m15Enabled) || monitorRuntime.isRunningCycle) return;
+  // Wait briefly on cold boot for real-time TradingView CFD stream so Yahoo futures fallback does not seed mismatched CISD levels
+  if (
+    !isXmBridgeActive() &&
+    (getCfdStreamBars('M15').length < 20 || getCfdStreamBars('M1').length < 25) &&
+    Date.now() - monitorRuntime.serverBootMs < 10000
+  ) {
+    return;
+  }
   monitorRuntime.isRunningCycle = true;
   monitorRuntime.lastCheckedMs = Date.now();
   monitorRuntime.lastCheckedAt = new Date().toISOString();
@@ -3741,14 +3758,19 @@ async function runBackgroundMonitorCycle() {
             const cisdFeed = await getLiveCisdFeed(sym, cisdTf);
             const cisdBars = cisdFeed.bars;
             if (cisdBars.length >= 4) {
-              // Cold-start seeding of T01 bias from M15 CISD history if never set
-              if (persisted.t01ActiveBias === null && cisdFeed.lastSignalInfo) {
+              const shouldUpgradeFromYahoo =
+                persisted.t01BiasFeedProvider === 'yahoo_fallback' &&
+                cisdFeed.feedProvider &&
+                cisdFeed.feedProvider !== 'yahoo_fallback';
+              // Cold-start seeding of T01 bias from M15 CISD history if never set (or upgrading from Yahoo fallback to live CFD/XM)
+              if ((persisted.t01ActiveBias === null || shouldUpgradeFromYahoo) && cisdFeed.lastSignalInfo) {
                 const sigInfo = cisdFeed.lastSignalInfo;
                 const sigOpenMs = new Date(sigInfo.timestampIso).getTime();
                 persisted.t01ActiveBias = sigInfo.signal;
                 persisted.t01BiasBarIso = sigInfo.timestampIso;
                 persisted.t01BiasCloseIso = new Date(sigOpenMs + 15 * 60000).toISOString();
                 persisted.t01BiasCisdLevel = sigInfo.level;
+                persisted.t01BiasFeedProvider = cisdFeed.feedProvider ?? null;
                 persisted.t01WaitingReset = false;
                 persisted.t01RoundCount = 0;
                 persisted.t01LastProcessedM1BarIso = null;
@@ -3779,6 +3801,7 @@ async function runBackgroundMonitorCycle() {
                   persisted.t01BiasBarIso = closedBar.timestampIso;
                   persisted.t01BiasCloseIso = new Date(barMs + 15 * 60000).toISOString();
                   persisted.t01BiasCisdLevel = closedBar.cisdLevel;
+                  persisted.t01BiasFeedProvider = cisdFeed.feedProvider ?? null;
                   persisted.t01WaitingReset = false;
                   persisted.t01RoundCount = 0;
                   persisted.t01LastProcessedM1BarIso = null;
@@ -4793,6 +4816,9 @@ async function startServer() {
       telegramChatId: persisted.telegramChatId,
       telegramMode: persisted.telegramMode,
       telegramSenderEnabled: persisted.telegramSenderEnabled,
+      githubAutoSyncActive: Boolean(
+        persisted.githubToken && persisted.githubUploadAllowed && persisted.githubAutoSyncCode
+      ),
       direction: persisted.direction,
       m15Direction: persisted.m15Direction,
       aoImmediateCross: persisted.aoImmediateCross,

@@ -187,6 +187,9 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
   const [serverTelegramMode, setServerTelegramMode] = useState<'always' | 'fallback'>(
     'always'
   );
+  const [serverTelegramSenderEnabled, setServerTelegramSenderEnabled] = useState<boolean>(true);
+  const [serverGithubSyncActive, setServerGithubSyncActive] = useState<boolean>(false);
+  const [togglingTelegramSender, setTogglingTelegramSender] = useState<boolean>(false);
   const [serverSubscribersCount, setServerSubscribersCount] = useState<number>(0);
   const [serverLastCheckedAt, setServerLastCheckedAt] = useState<string | null>(null);
   const [togglingServerMonitor, setTogglingServerMonitor] = useState(false);
@@ -370,6 +373,12 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
       }
       if (data.telegramMode === 'always' || data.telegramMode === 'fallback') {
         setServerTelegramMode(data.telegramMode);
+      }
+      if (typeof data.telegramSenderEnabled === 'boolean') {
+        setServerTelegramSenderEnabled(data.telegramSenderEnabled);
+      }
+      if (typeof data.githubAutoSyncActive === 'boolean') {
+        setServerGithubSyncActive(data.githubAutoSyncActive);
       }
       if (typeof data.subscribersCount === 'number') {
         setServerSubscribersCount(data.subscribersCount);
@@ -817,6 +826,26 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
       // Ignore transient errors
     } finally {
       setTogglingServerMonitor(false);
+    }
+  };
+
+  const handleToggleTelegramSender = async () => {
+    const next = !serverTelegramSenderEnabled;
+    setTogglingTelegramSender(true);
+    try {
+      const res = await fetch('/api/monitor/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ telegramSenderEnabled: next }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setServerTelegramSenderEnabled(Boolean(data.telegramSenderEnabled));
+      }
+    } catch {
+      // Ignore transient errors
+    } finally {
+      setTogglingTelegramSender(false);
     }
   };
 
@@ -2395,32 +2424,65 @@ export const StochM1ChartView: React.FC<StochM1ChartViewProps> = ({
         )}
 
         {/* Telegram Connection Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 dark:text-slate-400">Telegram:</span>
-            <span
-              className={`font-semibold ${
-                effectiveTelegramConfigured
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-amber-700 dark:text-amber-400'
-              }`}
-            >
-              {effectiveTelegramConfigured
-                ? serverTelegramMode === 'always'
+        <div className="space-y-2 pt-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-500 dark:text-slate-400">Telegram:</span>
+              <span
+                className={`font-semibold ${
+                  !effectiveTelegramConfigured
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : serverTelegramSenderEnabled
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {!effectiveTelegramConfigured
+                  ? 'ยังไม่ใส่ Bot Token (แชท 8217822307)'
+                  : !serverTelegramSenderEnabled
+                  ? 'ปิดส่งจากเครื่องนี้แล้ว (กันซ้ำ)'
+                  : serverTelegramMode === 'always'
                   ? 'เชื่อมต่อแล้ว (ส่งทุกสัญญาณ)'
-                  : 'เชื่อมต่อแล้ว (สำรอง)'
-                : 'ยังไม่ใส่ Bot Token (แชท 8217822307)'}
-            </span>
+                  : 'เชื่อมต่อแล้ว (สำรอง)'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {effectiveTelegramConfigured && (
+                <button
+                  type="button"
+                  disabled={togglingTelegramSender}
+                  onClick={() => void handleToggleTelegramSender()}
+                  className={`inline-flex h-7 items-center rounded-md border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                    serverTelegramSenderEnabled
+                      ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/45 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                      : 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                  }`}
+                >
+                  {togglingTelegramSender
+                    ? 'กำลังสลับ...'
+                    : serverTelegramSenderEnabled
+                    ? 'ปิดส่งจากเครื่องนี้'
+                    : 'เปิดส่งจากเครื่องนี้'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onGoToTelegram}
+                className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                <Send className="h-3.5 w-3.5" />
+                ตั้งค่า Telegram
+              </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onGoToTelegram}
-            className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-          >
-            <Send className="h-3.5 w-3.5" />
-            ตั้งค่า Telegram
-          </button>
+          {effectiveTelegramConfigured && serverTelegramSenderEnabled && serverGithubSyncActive && (
+            <p className="rounded-lg border border-amber-200/80 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/40 px-3 py-2 text-[11px] leading-relaxed text-amber-900 dark:text-amber-200">
+              พบการซิงค์โค้ดขึ้น GitHub/Render อยู่ — หากเปิดเซิร์ฟเวอร์อื่น (เช่น Render) ใช้ Bot Token เดียวกันพร้อมกัน แนะนำกด <strong>&ldquo;ปิดส่งจากเครื่องนี้&rdquo;</strong> เพื่อป้องกันข้อความเข้า Telegram ซ้ำ 2 เด้ง
+            </p>
+          )}
         </div>
 
         {/* Secondary Channel: ntfy */}
