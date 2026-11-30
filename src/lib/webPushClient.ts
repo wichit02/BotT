@@ -231,7 +231,7 @@ export async function dispatchMobileSignalNotification(params: {
         typeof params.stochK === 'number' && Number.isFinite(params.stochK)
           ? params.stochK.toFixed(2)
           : '-';
-      title = `${modePrefix}${params.signal === 'SELL' ? '🔴' : '🟢'} Stoch ปิด 20`;
+      title = `${modePrefix}${params.signal === 'SELL' ? '🔴 Stoch ปิด 80' : '🟢 Stoch ปิด 20'}`;
       body = `${params.symbol} ${
         params.signal === 'BUY'
           ? 'M15 CISD ขึ้น + M1 Stoch < 20'

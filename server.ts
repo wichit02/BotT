@@ -3435,7 +3435,7 @@ function formatTelegramSignalMessage(params: {
 
   if (params.strategy === 'STOCH') {
     const isSell = params.signal === 'SELL';
-    const header = isSell ? '🔴 Stoch ปิด 20' : '🟢 Stoch ปิด 20';
+    const header = isSell ? '🔴 Stoch ปิด 80' : '🟢 Stoch ปิด 20';
     const step1 = isSell
       ? `Step 1 (M15): ปิดต่ำกว่าแนว CISD${
           typeof params.cisdLevel === 'number' && Number.isFinite(params.cisdLevel)
@@ -4172,7 +4172,7 @@ async function runBackgroundMonitorCycle() {
                   continue;
                 }
 
-                const title = '🔴 Stoch ปิด 20';
+                const title = '🔴 Stoch ปิด 80';
                 const body = `${sym} M15 CISD ลง + M1 Stoch ปิด > 80 (${closedBar.stochK.toFixed(
                   2
                 )}) | ปิด ${closedBar.close.toFixed(2)}`;
@@ -5217,7 +5217,7 @@ async function startServer() {
         : 'M15 CISD ขึ้น + M1 Stoch ปิด < 20';
       const stochTxt = stochK !== null && Number.isFinite(stochK) ? stochK.toFixed(2) : '-';
       const priceTxt = Number.isFinite(price) && price > 0 ? price.toFixed(2) : '-';
-      pushTitle = `${modePrefix}${isSell ? '🔴' : '🟢'} Stoch ปิด 20`;
+      pushTitle = `${modePrefix}${isSell ? '🔴 Stoch ปิด 80' : '🟢 Stoch ปิด 20'}`;
       pushBody = `${symbol} ${condLabel} (${stochTxt}) | ปิด ${priceTxt}`;
     } else if (strategy === 'CISD') {
       const condLabel =
