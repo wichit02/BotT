@@ -3521,8 +3521,8 @@ function formatTelegramSignalMessage(params: {
             : ''
         }`;
     const step2 = isSell
-      ? 'Step 2 (M1): เด้งปิด Stoch(15,3,3) &gt; 80 🔴⬆️'
-      : 'Step 2 (M1): ย่อปิด Stoch(15,3,3) &lt; 20 🟢⬇️';
+      ? 'Step 2 (M1): เด้งปิด Stoch(15,3,3) &gt; 80'
+      : 'Step 2 (M1): ย่อปิด Stoch(15,3,3) &lt; 20';
     const stochText =
       typeof params.stochK === 'number' && Number.isFinite(params.stochK)
         ? params.stochK.toFixed(2)
@@ -3552,8 +3552,8 @@ function formatTelegramSignalMessage(params: {
   if (params.strategy === 'CISD') {
     const condition =
       params.signal === 'SELL'
-        ? 'ราคาปิดต่ำกว่าระดับ CISD 🔴⬇️'
-        : 'ราคาปิดเหนือระดับ CISD 🟢⬆️';
+        ? 'ราคาปิดต่ำกว่าระดับ CISD'
+        : 'ราคาปิดเหนือระดับ CISD';
     const priceText =
       typeof params.price === 'number' && Number.isFinite(params.price)
         ? params.price.toFixed(2)
