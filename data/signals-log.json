@@ -4,9 +4,21 @@
     "US100"
   ],
   "direction": "both",
-  "totalCapturedSignals": 3,
-  "latestSignalAt": "30/11/2569 15:35:35",
+  "totalCapturedSignals": 4,
+  "latestSignalAt": "30/11/2569 15:36:26",
   "events": [
+    {
+      "id": "sim-STOCH-M1-US100-1796027786880",
+      "timestamp": "30/11/2569 15:36:26",
+      "symbol": "US100",
+      "signal": "BUY",
+      "aoPrev": 0,
+      "aoCurr": 0,
+      "price": 27697.96,
+      "deliveredToTelegram": true,
+      "deliveredToNtfy": false,
+      "deliveredWebPushCount": 0
+    },
     {
       "id": "sim-CISD-M15-US100-1796027735508",
       "timestamp": "30/11/2569 15:35:35",
