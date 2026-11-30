@@ -3734,7 +3734,7 @@ async function runBackgroundMonitorCycle() {
   // Wait briefly on cold boot for real-time TradingView CFD stream so Yahoo futures fallback does not seed mismatched CISD levels
   if (
     !isXmBridgeActive() &&
-    (getCfdStreamBars('M15').length < 20 || getCfdStreamBars('M1').length < 25) &&
+    (cfdStreamState.barsM15.size < 20 || cfdStreamState.barsM1.size < 25) &&
     Date.now() - monitorRuntime.serverBootMs < 10000
   ) {
     return;
