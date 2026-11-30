@@ -3,29 +3,26 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Bell,
+  BellOff,
   ChevronRight,
   Minus,
   Radio,
   RefreshCw,
 } from 'lucide-react';
 import { SYMBOL_SPECS, type TradingSymbol } from '../lib/aoSimulator';
-import { type LastCisdSignalInfo } from '../lib/cisdDetector';
+import { type CisdTimeframe, type LastCisdSignalInfo } from '../lib/cisdDetector';
 import { generateInitialCisdSeries } from '../lib/m15CisdSimulator';
-import { type StochSide } from '../lib/stochDetector';
-import { generateInitialStochM1Series } from '../lib/stochM1Simulator';
 import cstLogoImg from '../assets/images/cst_brand_logo_1795675963467.jpg';
 
-export type StatusChartTimeframe = 'M15' | 'M1';
+export type StatusChartTimeframe = 'H4' | 'M15';
 
 export interface TimeframeStatusItem {
   timeframe: StatusChartTimeframe;
-  strategy: 'CISD' | 'STOCH';
+  strategy: 'CISD';
   ok: boolean;
   status: 'UP' | 'DOWN' | 'NEUTRAL';
   cisdSignal?: 'BUY' | 'SELL' | null;
   lastSignalInfo?: LastCisdSignalInfo | null;
-  stochK?: number | null;
-  stochSide?: StochSide | null;
   currentPrice: number;
   latestBearCisdLevel?: number | null;
   latestBullCisdLevel?: number | null;
@@ -40,20 +37,16 @@ interface MultiTimeframeStatusWindowProps {
   isWebMode?: boolean;
 }
 
+const STATUS_TIMEFRAMES: StatusChartTimeframe[] = ['H4', 'M15'];
+
 export const MultiTimeframeStatusWindow: React.FC<
   MultiTimeframeStatusWindowProps
-> = ({ onSelectTimeframeForChart, isWebMode = false }) => {
+> = ({ selectedTimeframe, onSelectTimeframeForChart, isWebMode = false }) => {
   const symbol: TradingSymbol = 'US100';
   const spec = SYMBOL_SPECS[symbol];
 
   const [mode, setMode] = useState<'live' | 'sim'>('live');
   const [items, setItems] = useState<TimeframeStatusItem[]>([]);
-  const [t01State, setT01State] = useState<{
-    activeBias: 'BUY' | 'SELL' | null;
-    biasCisdLevel: number | null;
-    waitingReset: boolean;
-    roundCount: number;
-  } | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
@@ -61,138 +54,86 @@ export const MultiTimeframeStatusWindow: React.FC<
   const buildSimStatuses = useCallback((): TimeframeStatusItem[] => {
     const nowIso = new Date().toISOString();
 
-    // 1) M15 CISD
-    const m15Series = generateInitialCisdSeries(symbol, 'M15', 96);
-    const m15Latest = m15Series.bars[m15Series.bars.length - 1];
-    const m15Closed = m15Series.bars[m15Series.bars.length - 2];
-    const m15Trend =
-      m15Series.currentTrend ??
-      (m15Latest && m15Latest.close > m15Latest.open
-        ? 'BUY'
-        : m15Latest && m15Latest.close < m15Latest.open
-        ? 'SELL'
-        : null);
+    return STATUS_TIMEFRAMES.map((tf: CisdTimeframe) => {
+      const series = generateInitialCisdSeries(symbol, tf, 96);
+      const latest = series.bars[series.bars.length - 1];
+      const closed = series.bars[series.bars.length - 2];
+      const trend =
+        series.currentTrend ??
+        (latest && latest.close > latest.open
+          ? 'BUY'
+          : latest && latest.close < latest.open
+          ? 'SELL'
+          : null);
 
-    const m15Item: TimeframeStatusItem = {
-      timeframe: 'M15',
-      strategy: 'CISD',
-      ok: true,
-      status: m15Trend === 'BUY' ? 'UP' : m15Trend === 'SELL' ? 'DOWN' : 'NEUTRAL',
-      cisdSignal: m15Series.currentTrend,
-      lastSignalInfo: m15Series.lastSignalInfo,
-      currentPrice: m15Latest?.close ?? m15Closed?.close ?? spec.basePrice,
-      latestBearCisdLevel: m15Series.latestBearCisdLevel,
-      latestBullCisdLevel: m15Series.latestBullCisdLevel,
-      marketState: 'SIM',
-      fetchedAt: nowIso,
-    };
-
-    // 2) M1 Stoch(15,3,3)
-    const m1Series = generateInitialStochM1Series(symbol, 110);
-    const m1Latest = m1Series.bars[m1Series.bars.length - 1];
-    const m1Closed = m1Series.bars[m1Series.bars.length - 2];
-    const m1Side = m1Series.currentSide;
-    const m1Item: TimeframeStatusItem = {
-      timeframe: 'M1',
-      strategy: 'STOCH',
-      ok: true,
-      status:
-        m1Side === 'UNDER_20' ? 'UP' : m1Side === 'OVER_80' ? 'DOWN' : 'NEUTRAL',
-      stochK: m1Series.latestStochK,
-      stochSide: m1Side,
-      currentPrice: m1Latest?.close ?? m1Closed?.close ?? spec.basePrice,
-      marketState: 'SIM',
-      fetchedAt: nowIso,
-    };
-
-    return [m15Item, m1Item];
+      return {
+        timeframe: tf,
+        strategy: 'CISD',
+        ok: true,
+        status: trend === 'BUY' ? 'UP' : trend === 'SELL' ? 'DOWN' : 'NEUTRAL',
+        cisdSignal: series.currentTrend,
+        lastSignalInfo: series.lastSignalInfo,
+        currentPrice: latest?.close ?? closed?.close ?? spec.basePrice,
+        latestBearCisdLevel: series.latestBearCisdLevel,
+        latestBullCisdLevel: series.latestBullCisdLevel,
+        marketState: 'SIM',
+        fetchedAt: nowIso,
+      };
+    });
   }, [spec.basePrice, symbol]);
 
   const fetchLiveStatuses = useCallback(async () => {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const [cisdRes, stochRes] = await Promise.all([
-        fetch(`/api/market/cisd-status?symbol=${encodeURIComponent(symbol)}`),
-        fetch(`/api/market/stoch?symbol=${encodeURIComponent(symbol)}`),
-      ]);
+      const cisdRes = await fetch(
+        `/api/market/cisd-status?symbol=${encodeURIComponent(symbol)}`
+      );
+
+      if (!cisdRes.ok) {
+        throw new Error('ดึงสถานะ H4 / M15 ไม่สำเร็จ');
+      }
+
+      const cisdData = (await cisdRes.json()) as {
+        timeframes: Array<{
+          timeframe: string;
+          ok: boolean;
+          status: 'UP' | 'DOWN' | 'NEUTRAL';
+          cisdSignal: 'BUY' | 'SELL' | null;
+          lastSignalInfo: LastCisdSignalInfo | null;
+          currentPrice: number;
+          latestBearCisdLevel: number | null;
+          latestBullCisdLevel: number | null;
+          marketState: string;
+          fetchedAt: string;
+          error?: string;
+        }>;
+        fetchedAt: string;
+      };
 
       const nextItems: TimeframeStatusItem[] = [];
-
-      if (cisdRes.ok) {
-        const cisdData = (await cisdRes.json()) as {
-          timeframes: Array<{
-            timeframe: string;
-            ok: boolean;
-            status: 'UP' | 'DOWN' | 'NEUTRAL';
-            cisdSignal: 'BUY' | 'SELL' | null;
-            lastSignalInfo: LastCisdSignalInfo | null;
-            currentPrice: number;
-            latestBearCisdLevel: number | null;
-            latestBullCisdLevel: number | null;
-            marketState: string;
-            fetchedAt: string;
-          }>;
-          fetchedAt: string;
-        };
-        const m15Raw = cisdData.timeframes.find((t) => t.timeframe === 'M15');
-        if (m15Raw) {
+      for (const tf of STATUS_TIMEFRAMES) {
+        const raw = cisdData.timeframes.find((t) => t.timeframe === tf);
+        if (raw) {
           nextItems.push({
-            timeframe: 'M15',
+            timeframe: tf,
             strategy: 'CISD',
-            ok: m15Raw.ok,
-            status: m15Raw.status,
-            cisdSignal: m15Raw.cisdSignal,
-            lastSignalInfo: m15Raw.lastSignalInfo,
-            currentPrice: m15Raw.currentPrice,
-            latestBearCisdLevel: m15Raw.latestBearCisdLevel,
-            latestBullCisdLevel: m15Raw.latestBullCisdLevel,
-            marketState: m15Raw.marketState,
-            fetchedAt: m15Raw.fetchedAt,
+            ok: raw.ok,
+            status: raw.status,
+            cisdSignal: raw.cisdSignal,
+            lastSignalInfo: raw.lastSignalInfo,
+            currentPrice: raw.currentPrice,
+            latestBearCisdLevel: raw.latestBearCisdLevel,
+            latestBullCisdLevel: raw.latestBullCisdLevel,
+            marketState: raw.marketState,
+            fetchedAt: raw.fetchedAt,
+            error: raw.error,
           });
         }
       }
 
-      if (stochRes.ok) {
-        const stochData = (await stochRes.json()) as {
-          bars: Array<{ close: number; stochK: number | null }>;
-          currentSide: StochSide | null;
-          serverLastSide: StochSide | null;
-          latestStochK: number | null;
-          marketState: string;
-          fetchedAt: string;
-          t01State?: {
-            activeBias: 'BUY' | 'SELL' | null;
-            biasCisdLevel: number | null;
-            waitingReset: boolean;
-            roundCount: number;
-          };
-        };
-        if (stochData.t01State) {
-          setT01State(stochData.t01State);
-        }
-        const latestBar = stochData.bars[stochData.bars.length - 1];
-        const effectiveSide = stochData.serverLastSide ?? stochData.currentSide;
-        nextItems.push({
-          timeframe: 'M1',
-          strategy: 'STOCH',
-          ok: true,
-          status:
-            effectiveSide === 'UNDER_20'
-              ? 'UP'
-              : effectiveSide === 'OVER_80'
-              ? 'DOWN'
-              : 'NEUTRAL',
-          stochK: stochData.latestStochK,
-          stochSide: effectiveSide,
-          currentPrice: latestBar?.close ?? 0,
-          marketState: stochData.marketState,
-          fetchedAt: stochData.fetchedAt,
-        });
-      }
-
       if (nextItems.length === 0) {
-        throw new Error('ดึงสถานะ M15 / M1 ไม่สำเร็จ');
+        throw new Error('ดึงสถานะ H4 / M15 ไม่สำเร็จ');
       }
 
       setItems(nextItems);
@@ -244,31 +185,15 @@ export const MultiTimeframeStatusWindow: React.FC<
 
     let overallLabel = 'กำลังโหลดข้อมูล';
     let overallTone: 'up' | 'down' | 'mixed' = 'mixed';
-    if (mode === 'live' && t01State?.activeBias) {
-      if (t01State.activeBias === 'BUY') {
-        overallTone = 'up';
-        overallLabel = t01State.waitingReset
-          ? `ท่า T01 ขาขึ้น: เตือนรอบ ${t01State.roundCount} แล้ว · รอ M1 > 80 รีเซ็ต`
-          : `ท่า T01 ขาขึ้น (Step 1 M15 พร้อม) · รอ M1 ปิด < 20${
-              t01State.roundCount > 0 ? ` (รอบ ${t01State.roundCount + 1})` : ''
-            }`;
-      } else {
-        overallTone = 'down';
-        overallLabel = t01State.waitingReset
-          ? `ท่า T01 ขาลง: เตือนรอบ ${t01State.roundCount} แล้ว · รอ M1 < 20 รีเซ็ต`
-          : `ท่า T01 ขาลง (Step 1 M15 พร้อม) · รอ M1 ปิด > 80${
-              t01State.roundCount > 0 ? ` (รอบ ${t01State.roundCount + 1})` : ''
-            }`;
-      }
-    } else if (items.length > 0) {
+    if (items.length > 0) {
       if (upCount === items.length) {
-        overallLabel = 'M15 CISD & M1 Stoch สอดคล้องฝั่งขึ้น';
+        overallLabel = 'H4 & M15 CISD ขาขึ้นสอดคล้องกัน';
         overallTone = 'up';
       } else if (downCount === items.length) {
-        overallLabel = 'M15 CISD & M1 Stoch สอดคล้องฝั่งลง';
+        overallLabel = 'H4 & M15 CISD ขาลงสอดคล้องกัน';
         overallTone = 'down';
       } else if (upCount > 0 && downCount > 0) {
-        overallLabel = 'M15 CISD และ M1 Stoch คนละฝั่ง';
+        overallLabel = 'H4 และ M15 คนละฝั่ง';
         overallTone = 'mixed';
       } else if (upCount > 0) {
         overallLabel = 'มีสัญญาณฝั่งขึ้น';
@@ -277,13 +202,13 @@ export const MultiTimeframeStatusWindow: React.FC<
         overallLabel = 'มีสัญญาณฝั่งลง';
         overallTone = 'down';
       } else {
-        overallLabel = 'รอสัญญาณปิดแท่งใหม่';
+        overallLabel = 'รอสัญญาณ CISD ปิดแท่งใหม่';
         overallTone = 'mixed';
       }
     }
 
     return { upCount, downCount, overallLabel, overallTone };
-  }, [items, mode, t01State]);
+  }, [items]);
 
   const handleRefresh = () => {
     if (mode === 'live') {
@@ -322,14 +247,14 @@ export const MultiTimeframeStatusWindow: React.FC<
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100 sm:text-lg">
-                    CST · สรุปสถานะ M15 CISD &amp; M1 Stoch(15,3,3)
+                    CST · สรุปสถานะ CISD (H4 &amp; M15)
                   </h2>
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-300">
                     US100Cash#
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  ติดตามทั้งโครงสร้าง CISD M15 และ Stoch(15,3,3) M1 แบบปิดแท่งครั้งเดียวต่อฝั่ง
+                  เปรียบเทียบโครงสร้าง CISD Timeframe H4 (ดูแนวโน้มหลัก ไม่แจ้งเตือน) กับ M15 (แจ้งเตือน + Step 1 ท่า T01)
                 </p>
               </div>
             </div>
@@ -407,7 +332,7 @@ export const MultiTimeframeStatusWindow: React.FC<
             </span>
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
-                ภาพรวมระบบ (M15 CISD · M1 Stoch)
+                ภาพรวมระบบ (H4 · M15 CISD)
               </p>
               <p
                 className={`mt-0.5 text-base font-semibold sm:text-lg ${
@@ -432,21 +357,20 @@ export const MultiTimeframeStatusWindow: React.FC<
           </div>
         </div>
 
-        {/* 2 Cards: M15 CISD & M1 Stoch(15,3,3) */}
+        {/* 2 Cards: H4 CISD (No Alert) & M15 CISD (Alert + Step 1 T01) */}
         <div className="grid grid-cols-1 gap-4 p-4 sm:p-6 md:grid-cols-2">
-          {(['M15', 'M1'] as const).map((tf) => {
+          {STATUS_TIMEFRAMES.map((tf) => {
             const item = items.find((i) => i.timeframe === tf);
-            const isM15 = tf === 'M15';
+            const isH4 = tf === 'H4';
             const isUp = item?.status === 'UP';
             const isDown = item?.status === 'DOWN';
+            const isSelected = selectedTimeframe === tf;
 
-            const activeCisdWatch = isM15
-              ? isUp
-                ? item?.latestBearCisdLevel
-                : isDown
-                ? item?.latestBullCisdLevel
-                : item?.latestBullCisdLevel ?? item?.latestBearCisdLevel
-              : null;
+            const activeCisdWatch = isUp
+              ? item?.latestBearCisdLevel
+              : isDown
+              ? item?.latestBullCisdLevel
+              : item?.latestBullCisdLevel ?? item?.latestBearCisdLevel;
 
             const activeWatchLabel = isUp
               ? 'แนว CISD กลับตัวลง'
@@ -465,7 +389,7 @@ export const MultiTimeframeStatusWindow: React.FC<
                     : isDown
                     ? 'border-rose-200/75 dark:border-rose-500/30 bg-rose-50/45 dark:bg-rose-950/25 hover:bg-rose-50/75 dark:hover:bg-rose-950/40'
                     : 'border-slate-200/80 dark:border-slate-800 bg-[#fcfdfe] dark:bg-[#0e1525] hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
-                }`}
+                } ${isSelected ? 'ring-1 ring-slate-300/80 dark:ring-slate-700/80' : ''}`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -474,25 +398,22 @@ export const MultiTimeframeStatusWindow: React.FC<
                         {tf}
                       </span>
                       <span className="rounded-lg bg-slate-200/60 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300 sm:text-sm">
-                        {isM15 ? 'CISD (15 นาที)' : 'Stoch(15,3,3) (1 นาที)'}
+                        {isH4 ? 'CISD (4 ชั่วโมง)' : 'CISD (15 นาที)'}
                       </span>
                     </div>
 
                     <div className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-400">
-                      <Bell className="h-4 w-4 text-amber-600/90 dark:text-amber-400" />
-                      <span>
-                        {isM15
-                          ? 'Step 1: กำหนดทิศทาง BUY/SELL ให้ M1'
-                          : mode === 'live' && t01State?.activeBias === 'BUY'
-                          ? t01State.waitingReset
-                            ? `เตือนรอบ ${t01State.roundCount} แล้ว · รอ M1 > 80`
-                            : `Step 2: รอ M1 ปิด < 20 (ตาม M15 ขาขึ้น)`
-                          : mode === 'live' && t01State?.activeBias === 'SELL'
-                          ? t01State.waitingReset
-                            ? `เตือนรอบ ${t01State.roundCount} แล้ว · รอ M1 < 20`
-                            : `Step 2: รอ M1 ปิด > 80 (ตาม M15 ขาลง)`
-                          : 'Step 2: รอจังหวะปิด < 20 / > 80 ตาม M15'}
-                      </span>
+                      {isH4 ? (
+                        <>
+                          <BellOff className="h-4 w-4 text-sky-600/90 dark:text-sky-400" />
+                          <span>ดูแนวโน้มหลักอย่างเดียว (ไม่แจ้งเตือน)</span>
+                        </>
+                      ) : (
+                        <>
+                          <Bell className="h-4 w-4 text-amber-600/90 dark:text-amber-400" />
+                          <span>แจ้งเตือน + Step 1 กำหนดทิศทางให้ M1</span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -516,7 +437,7 @@ export const MultiTimeframeStatusWindow: React.FC<
                 <div className="my-5 flex flex-wrap items-baseline justify-between gap-3 rounded-xl border border-slate-200/60 dark:border-slate-800 bg-white/75 dark:bg-[#080d1a]/90 px-4 py-3.5">
                   <div>
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
-                      {isM15 ? 'ทิศทาง CISD ล่าสุด' : 'สถานะฝั่ง Stoch ล่าสุด'}
+                      ทิศทาง CISD ล่าสุด
                     </p>
                     <p
                       className={`mt-0.5 text-lg font-bold tracking-tight sm:text-xl ${
@@ -531,35 +452,27 @@ export const MultiTimeframeStatusWindow: React.FC<
                     >
                       {isLoading && !item
                         ? 'กำลังโหลด...'
-                        : isM15
-                        ? isUp
-                          ? isWebMode
-                            ? 'ขาขึ้น'
-                            : 'ขาขึ้น (BUY)'
-                          : isDown
-                          ? isWebMode
-                            ? 'ขาลง'
-                            : 'ขาลง (SELL)'
-                          : 'รอสัญญาณ'
-                        : item?.stochSide === 'OVER_80'
-                        ? 'ปิด > 80 (รอ < 20)'
-                        : item?.stochSide === 'UNDER_20'
-                        ? 'ปิด < 20 (รอ > 80)'
-                        : 'รอปิด > 80 / < 20'}
+                        : item?.ok === false
+                        ? 'โหลดข้อมูลไม่สำเร็จ'
+                        : isUp
+                        ? isWebMode
+                          ? 'ขาขึ้น'
+                          : 'ขาขึ้น (BUY)'
+                        : isDown
+                        ? isWebMode
+                          ? 'ขาลง'
+                          : 'ขาลง (SELL)'
+                        : 'รอสัญญาณ'}
                     </p>
                   </div>
 
                   <div className="text-right">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
-                      {isM15 ? 'ราคาปัจจุบัน' : 'Stoch(15,3,3)'}
+                      ราคาปัจจุบัน
                     </p>
                     <p className="mt-0.5 font-mono text-base font-semibold text-slate-800 dark:text-slate-100 tabular-nums sm:text-lg">
-                      {isM15
-                        ? item && item.currentPrice > 0
-                          ? item.currentPrice.toFixed(spec.digits)
-                          : '—'
-                        : item && item.stochK !== null && item.stochK !== undefined
-                        ? item.stochK.toFixed(2)
+                      {item && item.currentPrice > 0
+                        ? item.currentPrice.toFixed(spec.digits)
                         : '—'}
                     </p>
                   </div>
@@ -567,26 +480,15 @@ export const MultiTimeframeStatusWindow: React.FC<
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm text-slate-600 dark:text-slate-400">
                   <span className="font-medium">
-                    {isM15 ? (
-                      activeCisdWatch !== null && activeCisdWatch !== undefined ? (
-                        <>
-                          {activeWatchLabel}:{' '}
-                          <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                            {activeCisdWatch.toFixed(spec.digits)}
-                          </span>
-                        </>
-                      ) : (
-                        'รอสร้างแนวโครงสร้าง CISD ใหม่'
-                      )
-                    ) : (
+                    {activeCisdWatch !== null && activeCisdWatch !== undefined ? (
                       <>
-                        ราคา:{' '}
+                        {activeWatchLabel}:{' '}
                         <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                          {item && item.currentPrice > 0
-                            ? item.currentPrice.toFixed(spec.digits)
-                            : '—'}
+                          {activeCisdWatch.toFixed(spec.digits)}
                         </span>
                       </>
+                    ) : (
+                      'รอสร้างแนวโครงสร้าง CISD ใหม่'
                     )}
                   </span>
 
@@ -601,8 +503,8 @@ export const MultiTimeframeStatusWindow: React.FC<
         </div>
 
         <div className="border-t border-slate-200/70 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-900/60 px-5 py-3.5 text-center text-sm text-slate-600 dark:text-slate-400 sm:px-6 sm:text-left">
-          แตะที่การ์ด <span className="font-semibold text-slate-700 dark:text-slate-200">M15</span> หรือ{' '}
-          <span className="font-semibold text-slate-700 dark:text-slate-200">M1</span> เพื่อเปิดดูกราฟแบบละเอียดได้ทันที
+          แตะที่การ์ด <span className="font-semibold text-slate-700 dark:text-slate-200">H4</span> หรือ{' '}
+          <span className="font-semibold text-slate-700 dark:text-slate-200">M15</span> เพื่อเปิดดูกราฟแบบละเอียดได้ทันที
         </div>
       </div>
     </section>
