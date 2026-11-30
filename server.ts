@@ -211,6 +211,7 @@ interface PersistedServerState {
   telegramChatId: string;
   telegramMode: 'fallback' | 'always';
   telegramSenderEnabled: boolean;
+  telegramSenderExplicitlySet?: boolean;
   direction: 'both' | 'buy_only' | 'sell_only';
   m15Direction: 'both' | 'buy_only' | 'sell_only';
   aoImmediateCross: boolean;
@@ -266,6 +267,22 @@ const stochFeedCache = new Map<
 const tickCache = new Map<TradingSymbol, { expiresAt: number; data: MarketTickResult }>();
 
 const FIXED_TELEGRAM_CHAT_ID = '8217822307';
+
+type ServerRuntimeRole = 'aistudio_dev' | 'aistudio_shared' | 'render' | 'external';
+
+function getServerRuntimeIdentity(): { role: ServerRuntimeRole; label: string } {
+  const kService = process.env.K_SERVICE || '';
+  if (kService.startsWith('ais-dev-')) {
+    return { role: 'aistudio_dev', label: 'AI Studio (Dev Preview)' };
+  }
+  if (kService.startsWith('ais-pre-')) {
+    return { role: 'aistudio_shared', label: 'AI Studio (Shared Link)' };
+  }
+  if (process.env.RENDER || process.env.RENDER_SERVICE_NAME) {
+    return { role: 'render', label: 'Render 24 ชม.' };
+  }
+  return { role: 'external', label: 'เซิร์ฟเวอร์หลัก' };
+}
 
 function loadPersistedState(): PersistedServerState {
   const envPublic = process.env.VAPID_PUBLIC_KEY?.trim();
@@ -361,10 +378,21 @@ function loadPersistedState(): PersistedServerState {
           parsed.telegramMode === 'fallback' || parsed.telegramMode === 'always'
             ? parsed.telegramMode
             : envTgMode,
-        telegramSenderEnabled:
-          typeof parsed.telegramSenderEnabled === 'boolean'
+        telegramSenderEnabled: (() => {
+          const role = getServerRuntimeIdentity().role;
+          const uploadOn =
+            typeof parsed.githubUploadAllowed === 'boolean' ? parsed.githubUploadAllowed : false;
+          if (parsed.telegramSenderExplicitlySet === true && typeof parsed.telegramSenderEnabled === 'boolean') {
+            return parsed.telegramSenderEnabled;
+          }
+          if ((role === 'aistudio_dev' || role === 'aistudio_shared') && uploadOn) {
+            return false;
+          }
+          return typeof parsed.telegramSenderEnabled === 'boolean'
             ? parsed.telegramSenderEnabled
-            : true,
+            : true;
+        })(),
+        telegramSenderExplicitlySet: parsed.telegramSenderExplicitlySet === true,
         direction:
           parsed.direction === 'buy_only' || parsed.direction === 'sell_only'
             ? parsed.direction
@@ -453,7 +481,8 @@ function loadPersistedState(): PersistedServerState {
     telegramBotToken: envTgToken,
     telegramChatId: envTgChatId,
     telegramMode: envTgMode,
-    telegramSenderEnabled: true,
+    telegramSenderEnabled: getServerRuntimeIdentity().role !== 'aistudio_shared',
+    telegramSenderExplicitlySet: false,
     direction: 'both',
     m15Direction: 'both',
     aoImmediateCross: true,
@@ -4851,6 +4880,8 @@ async function startServer() {
       telegramChatId: persisted.telegramChatId,
       telegramMode: persisted.telegramMode,
       telegramSenderEnabled: persisted.telegramSenderEnabled,
+      serverRole: getServerRuntimeIdentity().role,
+      serverLabel: getServerRuntimeIdentity().label,
       githubAutoSyncActive: Boolean(
         persisted.githubToken && persisted.githubUploadAllowed && persisted.githubAutoSyncCode
       ),
@@ -4945,6 +4976,15 @@ async function startServer() {
     }
     if (typeof body.telegramSenderEnabled === 'boolean') {
       persisted.telegramSenderEnabled = body.telegramSenderEnabled;
+      persisted.telegramSenderExplicitlySet = true;
+    } else if (
+      body.autoRestored === true &&
+      !persisted.telegramSenderExplicitlySet &&
+      (getServerRuntimeIdentity().role === 'aistudio_dev' ||
+        getServerRuntimeIdentity().role === 'aistudio_shared') &&
+      persisted.githubUploadAllowed
+    ) {
+      persisted.telegramSenderEnabled = false;
     }
     if (
       body.direction === 'both' ||
@@ -4988,6 +5028,8 @@ async function startServer() {
       telegramChatId: persisted.telegramChatId,
       telegramMode: persisted.telegramMode,
       telegramSenderEnabled: persisted.telegramSenderEnabled,
+      serverRole: getServerRuntimeIdentity().role,
+      serverLabel: getServerRuntimeIdentity().label,
       direction: persisted.direction,
       m15Direction: persisted.m15Direction,
       aoImmediateCross: persisted.aoImmediateCross,
@@ -5202,7 +5244,11 @@ async function startServer() {
           persisted.t01WaitingReset ||
           persisted.t01LastAlertBarIso === timestampIso ||
           monitorRuntime.dispatchedLiveSignalKeys.has(canonicalLiveKey) ||
-          (roundKey ? monitorRuntime.dispatchedLiveSignalKeys.has(roundKey) : false) ||
+          persisted.dispatchedKeys.includes(canonicalLiveKey) ||
+          (roundKey
+            ? monitorRuntime.dispatchedLiveSignalKeys.has(roundKey) ||
+              persisted.dispatchedKeys.includes(roundKey)
+            : false) ||
           alreadyAlertedRound
         ) {
           const existingStochEv = persisted.events.find(
