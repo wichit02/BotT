@@ -12,9 +12,9 @@ import {
 import { SYMBOL_SPECS, type TradingSymbol } from '../lib/aoSimulator';
 import { type CisdTimeframe, type LastCisdSignalInfo } from '../lib/cisdDetector';
 import { generateInitialCisdSeries } from '../lib/m15CisdSimulator';
-import cstLogoImg from '../assets/images/cst_brand_logo_1795675963467.jpg';
+import t305LogoImg from '../assets/images/t305_brand_logo_1796206197205.jpg';
 
-export type StatusChartTimeframe = 'H4' | 'M15';
+export type StatusChartTimeframe = 'H4' | 'M30';
 
 export interface TimeframeStatusItem {
   timeframe: StatusChartTimeframe;
@@ -32,17 +32,17 @@ export interface TimeframeStatusItem {
 }
 
 interface MultiTimeframeStatusWindowProps {
+  symbol?: TradingSymbol;
   selectedTimeframe: StatusChartTimeframe;
   onSelectTimeframeForChart: (tf: StatusChartTimeframe) => void;
   isWebMode?: boolean;
 }
 
-const STATUS_TIMEFRAMES: StatusChartTimeframe[] = ['H4', 'M15'];
+const STATUS_TIMEFRAMES: StatusChartTimeframe[] = ['H4', 'M30'];
 
 export const MultiTimeframeStatusWindow: React.FC<
   MultiTimeframeStatusWindowProps
-> = ({ selectedTimeframe, onSelectTimeframeForChart, isWebMode = false }) => {
-  const symbol: TradingSymbol = 'US100';
+> = ({ symbol = 'US100', selectedTimeframe, onSelectTimeframeForChart, isWebMode = false }) => {
   const spec = SYMBOL_SPECS[symbol];
 
   const [mode, setMode] = useState<'live' | 'sim'>('live');
@@ -91,7 +91,7 @@ export const MultiTimeframeStatusWindow: React.FC<
       );
 
       if (!cisdRes.ok) {
-        throw new Error('ดึงสถานะ H4 / M15 ไม่สำเร็จ');
+        throw new Error('ดึงสถานะ H4 / M30 ไม่สำเร็จ');
       }
 
       const cisdData = (await cisdRes.json()) as {
@@ -133,7 +133,7 @@ export const MultiTimeframeStatusWindow: React.FC<
       }
 
       if (nextItems.length === 0) {
-        throw new Error('ดึงสถานะ H4 / M15 ไม่สำเร็จ');
+        throw new Error('ดึงสถานะ H4 / M30 ไม่สำเร็จ');
       }
 
       setItems(nextItems);
@@ -187,13 +187,13 @@ export const MultiTimeframeStatusWindow: React.FC<
     let overallTone: 'up' | 'down' | 'mixed' = 'mixed';
     if (items.length > 0) {
       if (upCount === items.length) {
-        overallLabel = 'H4 & M15 CISD ขาขึ้นสอดคล้องกัน';
+        overallLabel = 'H4 & M30 CISD ขาขึ้นสอดคล้องกัน';
         overallTone = 'up';
       } else if (downCount === items.length) {
-        overallLabel = 'H4 & M15 CISD ขาลงสอดคล้องกัน';
+        overallLabel = 'H4 & M30 CISD ขาลงสอดคล้องกัน';
         overallTone = 'down';
       } else if (upCount > 0 && downCount > 0) {
-        overallLabel = 'H4 และ M15 คนละฝั่ง';
+        overallLabel = 'H4 และ M30 คนละฝั่ง';
         overallTone = 'mixed';
       } else if (upCount > 0) {
         overallLabel = 'มีสัญญาณฝั่งขึ้น';
@@ -239,22 +239,22 @@ export const MultiTimeframeStatusWindow: React.FC<
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3.5">
               <img
-                src={cstLogoImg}
-                alt="โลโก้ CST"
+                src={t305LogoImg}
+                alt="โลโก้ T305"
                 referrerPolicy="no-referrer"
-                className="h-11 w-11 shrink-0 rounded-xl bg-white object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+                className="h-11 w-11 shrink-0 rounded-xl bg-white object-cover ring-1 ring-slate-200/90 dark:ring-slate-700/80"
               />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100 sm:text-lg">
-                    CST · สรุปสถานะ CISD (H4 &amp; M15)
+                    T305 · สรุปสถานะ CISD (H4 &amp; M30) · {symbol}
                   </h2>
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                    US100Cash#
+                    {spec.brokerLabel}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  เปรียบเทียบโครงสร้าง CISD Timeframe H4 (ดูแนวโน้มหลัก ไม่แจ้งเตือน) กับ M15 (แจ้งเตือน + Step 1 ท่า T01)
+                  เปรียบเทียบโครงสร้าง CISD Timeframe H4 (ดูแนวโน้มหลัก ไม่แจ้งเตือน) กับ M30 (แจ้งเตือน + Step 1 ท่า T01)
                 </p>
               </div>
             </div>
@@ -271,44 +271,46 @@ export const MultiTimeframeStatusWindow: React.FC<
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800/90 bg-[#f9fafc] dark:bg-[#0b1120]">
-        {/* Top Controls Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/70 px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-1.5 rounded-xl bg-slate-200/65 dark:bg-slate-950/80 p-1">
+        {/* Top Controls Row (Studio/sim mode only; hidden on live web) */}
+        {!isWebMode && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/70 px-5 py-4 sm:px-6">
+            <div className="flex items-center gap-1.5 rounded-xl bg-slate-200/65 dark:bg-slate-950/80 p-1">
+              <button
+                type="button"
+                onClick={() => setMode('live')}
+                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  mode === 'live'
+                    ? 'bg-[#fcfdfe] dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
+                }`}
+              >
+                <Radio className="h-4 w-4 text-emerald-600/90 dark:text-emerald-400" />
+                กราฟจริง
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('sim')}
+                className={`h-10 rounded-lg px-4 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  mode === 'sim'
+                    ? 'bg-[#fcfdfe] dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
+                }`}
+              >
+                จำลอง
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setMode('live')}
-              className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
-                mode === 'live'
-                  ? 'bg-[#fcfdfe] dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
-              }`}
+              onClick={handleRefresh}
+              disabled={isLoading}
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-[#fcfdfe] dark:bg-slate-900 px-4 text-sm font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-50"
             >
-              <Radio className="h-4 w-4 text-emerald-600/90 dark:text-emerald-400" />
-              กราฟจริง
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('sim')}
-              className={`h-10 rounded-lg px-4 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
-                mode === 'sim'
-                  ? 'bg-[#fcfdfe] dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
-              }`}
-            >
-              จำลอง
+              <RefreshCw className={`h-4 w-4 text-slate-500 dark:text-slate-400 ${isLoading ? 'animate-spin' : ''}`} />
+              รีเฟรชข้อมูล
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={isLoading}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-[#fcfdfe] dark:bg-slate-900 px-4 text-sm font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 text-slate-500 dark:text-slate-400 ${isLoading ? 'animate-spin' : ''}`} />
-            รีเฟรชข้อมูล
-          </button>
-        </div>
+        )}
 
         {/* Overall Summary Strip */}
         <div className="flex flex-col gap-3 border-b border-slate-200/70 dark:border-slate-800 bg-[#fcfdfe] dark:bg-[#0e1525] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -332,7 +334,7 @@ export const MultiTimeframeStatusWindow: React.FC<
             </span>
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
-                ภาพรวมระบบ (H4 · M15 CISD)
+                ภาพรวมระบบ (H4 · M30 CISD)
               </p>
               <p
                 className={`mt-0.5 text-base font-semibold sm:text-lg ${
@@ -391,30 +393,32 @@ export const MultiTimeframeStatusWindow: React.FC<
                     : 'border-slate-200/80 dark:border-slate-800 bg-[#fcfdfe] dark:bg-[#0e1525] hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
                 } ${isSelected ? 'ring-1 ring-slate-300/80 dark:ring-slate-700/80' : ''}`}
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2.5">
                       <span className="font-mono text-xl font-bold tracking-tight text-slate-800 dark:text-slate-100 sm:text-2xl">
                         {tf}
                       </span>
                       <span className="rounded-lg bg-slate-200/60 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300 sm:text-sm">
-                        {isH4 ? 'CISD (4 ชั่วโมง)' : 'CISD (15 นาที)'}
+                        {isH4 ? 'CISD (4 ชั่วโมง)' : 'CISD (30 นาที)'}
                       </span>
                     </div>
 
-                    <div className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-400">
-                      {isH4 ? (
-                        <>
-                          <BellOff className="h-4 w-4 text-sky-600/90 dark:text-sky-400" />
-                          <span>ดูแนวโน้มหลักอย่างเดียว (ไม่แจ้งเตือน)</span>
-                        </>
-                      ) : (
-                        <>
-                          <Bell className="h-4 w-4 text-amber-600/90 dark:text-amber-400" />
-                          <span>แจ้งเตือน + Step 1 กำหนดทิศทางให้ M1</span>
-                        </>
-                      )}
-                    </div>
+                    {!isWebMode && (
+                      <div className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-400">
+                        {isH4 ? (
+                          <>
+                            <BellOff className="h-4 w-4 text-sky-600/90 dark:text-sky-400" />
+                            <span>ดูแนวโน้มหลักอย่างเดียว (ไม่แจ้งเตือน)</span>
+                          </>
+                        ) : (
+                          <>
+                            <Bell className="h-4 w-4 text-amber-600/90 dark:text-amber-400" />
+                            <span>แจ้งเตือน + Step 1 กำหนดทิศทางให้ M5</span>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {isLoading && !item ? (
@@ -434,13 +438,19 @@ export const MultiTimeframeStatusWindow: React.FC<
                   )}
                 </div>
 
-                <div className="my-5 flex flex-wrap items-baseline justify-between gap-3 rounded-xl border border-slate-200/60 dark:border-slate-800 bg-white/75 dark:bg-[#080d1a]/90 px-4 py-3.5">
+                <div
+                  className={`${
+                    isWebMode ? 'mt-3.5 px-4 py-3' : 'my-5 px-4 py-3.5'
+                  } flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/60 dark:border-slate-800 bg-white/85 dark:bg-[#080d1a]/90`}
+                >
                   <div>
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
                       ทิศทาง CISD ล่าสุด
                     </p>
                     <p
-                      className={`mt-0.5 text-lg font-bold tracking-tight sm:text-xl ${
+                      className={`mt-0.5 font-bold tracking-tight ${
+                        isWebMode ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
+                      } ${
                         isLoading && !item
                           ? 'text-slate-400 dark:text-slate-500'
                           : isUp
@@ -466,46 +476,57 @@ export const MultiTimeframeStatusWindow: React.FC<
                     </p>
                   </div>
 
-                  <div className="text-right">
-                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
-                      ราคาปัจจุบัน
-                    </p>
-                    <p className="mt-0.5 font-mono text-base font-semibold text-slate-800 dark:text-slate-100 tabular-nums sm:text-lg">
-                      {item && item.currentPrice > 0
-                        ? item.currentPrice.toFixed(spec.digits)
-                        : '—'}
-                    </p>
+                  {isWebMode ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 group-hover:bg-slate-200/80 dark:group-hover:bg-slate-700/80 sm:text-sm">
+                      เปิดกราฟ {tf}
+                      <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  ) : (
+                    <div className="text-right">
+                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
+                        ราคาปัจจุบัน
+                      </p>
+                      <p className="mt-0.5 font-mono text-base font-semibold text-slate-800 dark:text-slate-100 tabular-nums sm:text-lg">
+                        {item && item.currentPrice > 0
+                          ? item.currentPrice.toFixed(spec.digits)
+                          : '—'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {!isWebMode && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm text-slate-600 dark:text-slate-400">
+                    <span className="font-medium">
+                      {activeCisdWatch !== null && activeCisdWatch !== undefined ? (
+                        <>
+                          {activeWatchLabel}:{' '}
+                          <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                            {activeCisdWatch.toFixed(spec.digits)}
+                          </span>
+                        </>
+                      ) : (
+                        'รอสร้างแนวโครงสร้าง CISD ใหม่'
+                      )}
+                    </span>
+
+                    <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white">
+                      เปิดกราฟ {tf}
+                      <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" />
+                    </span>
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm text-slate-600 dark:text-slate-400">
-                  <span className="font-medium">
-                    {activeCisdWatch !== null && activeCisdWatch !== undefined ? (
-                      <>
-                        {activeWatchLabel}:{' '}
-                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                          {activeCisdWatch.toFixed(spec.digits)}
-                        </span>
-                      </>
-                    ) : (
-                      'รอสร้างแนวโครงสร้าง CISD ใหม่'
-                    )}
-                  </span>
-
-                  <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white">
-                    เปิดกราฟ {tf}
-                    <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" />
-                  </span>
-                </div>
+                )}
               </button>
             );
           })}
         </div>
 
-        <div className="border-t border-slate-200/70 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-900/60 px-5 py-3.5 text-center text-sm text-slate-600 dark:text-slate-400 sm:px-6 sm:text-left">
-          แตะที่การ์ด <span className="font-semibold text-slate-700 dark:text-slate-200">H4</span> หรือ{' '}
-          <span className="font-semibold text-slate-700 dark:text-slate-200">M15</span> เพื่อเปิดดูกราฟแบบละเอียดได้ทันที
-        </div>
+        {!isWebMode && (
+          <div className="border-t border-slate-200/70 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-900/60 px-5 py-3.5 text-center text-sm text-slate-600 dark:text-slate-400 sm:px-6 sm:text-left">
+            แตะที่การ์ด <span className="font-semibold text-slate-700 dark:text-slate-200">H4</span> หรือ{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">M30</span> เพื่อเปิดดูกราฟแบบละเอียดได้ทันที
+          </div>
+        )}
       </div>
     </section>
   );

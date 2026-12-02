@@ -231,13 +231,13 @@ export async function dispatchMobileSignalNotification(params: {
         typeof params.stochK === 'number' && Number.isFinite(params.stochK)
           ? params.stochK.toFixed(2)
           : '-';
-      title = `${modePrefix}${params.signal === 'SELL' ? '🔴 Stoch ปิด 80' : '🟢 Stoch ปิด 20'}`;
+      title = `${modePrefix}${params.signal === 'SELL' ? '🔴 Stoch ปิด 80' : '🟢 Stoch ปิด 20'} · ${params.symbol}`;
       body = `${params.symbol} ${
         params.signal === 'BUY'
-          ? 'M15 CISD ขึ้น + M1 Stoch < 20'
-          : 'M15 CISD ลง + M1 Stoch > 80'
+          ? 'M30 CISD ขึ้น + M5 Stoch < 20'
+          : 'M30 CISD ลง + M5 Stoch > 80'
       } (${stochText}) | ปิด ${params.price.toFixed(2)}`;
-      url = '/?tab=m1';
+      url = `/?tab=m5&symbol=${encodeURIComponent(params.symbol)}`;
     } else if (params.strategy === 'CISD') {
       title = `${modePrefix}CISD ${params.timeframe} ${params.signal}: ${params.symbol}`;
       body = `${params.symbol} ${params.timeframe} ${
@@ -245,13 +245,13 @@ export async function dispatchMobileSignalNotification(params: {
       } | ปิด ${params.price.toFixed(2)}${
         params.cisdLevel != null ? ` (CISD ${params.cisdLevel.toFixed(2)})` : ''
       }`;
-      url = `/?tf=${params.timeframe}`;
+      url = `/?tf=${params.timeframe}&symbol=${encodeURIComponent(params.symbol)}`;
     } else {
       title = `${modePrefix}AO ${params.timeframe} ${params.signal}: ${params.symbol}`;
       body = `${params.symbol} ${params.timeframe} ${
         params.signal === 'BUY' ? 'AO ตัด 0 ขึ้น' : 'AO ตัด 0 ลง'
       } | ราคา ${params.price.toFixed(2)}`;
-      url = '/';
+      url = `/?symbol=${encodeURIComponent(params.symbol)}`;
     }
 
     const canonicalTag =

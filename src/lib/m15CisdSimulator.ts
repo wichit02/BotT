@@ -17,7 +17,7 @@ export interface CisdTimeframeConfig {
 
 export const CISD_TIMEFRAMES: CisdTimeframeConfig[] = [
   { id: 'H4', label: 'H4', thName: '4 ชั่วโมง', minutes: 240, stepMult: 4.5 },
-  { id: 'M15', label: 'M15', thName: '15 นาที', minutes: 15, stepMult: 1.45 },
+  { id: 'M30', label: 'M30', thName: '30 นาที', minutes: 30, stepMult: 2.0 },
 ];
 
 export const CISD_TIMEFRAME_MAP: Record<CisdTimeframe, CisdTimeframeConfig> =
@@ -71,11 +71,11 @@ function getTimeframePhaseShift(timeframe: CisdTimeframe): number {
 
 export function generateInitialCisdSeries(
   symbol: TradingSymbol = 'US100',
-  timeframe: CisdTimeframe = 'M15',
+  timeframe: CisdTimeframe = 'M30',
   count = 96
 ): CisdDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M15;
+  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M30;
   const barStep = spec.stepSize * tfMeta.stepMult;
   const intervalMs = tfMeta.minutes * 60 * 1000;
   const rawBars: RawOhlcBar[] = [];
@@ -117,16 +117,16 @@ export function generateInitialM15Series(
   symbol: TradingSymbol = 'US100',
   count = 96
 ): CisdDetectionResult {
-  return generateInitialCisdSeries(symbol, 'M15', count);
+  return generateInitialCisdSeries(symbol, 'M30', count);
 }
 
 export function planNextCisdCloseDelta(
   barTimestampOrIndex: string | number,
   symbol: TradingSymbol = 'US100',
-  timeframe: CisdTimeframe = 'M15'
+  timeframe: CisdTimeframe = 'M30'
 ): number {
   const spec = SYMBOL_SPECS[symbol];
-  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M15;
+  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M30;
   const barStep = spec.stepSize * tfMeta.stepMult;
   const intervalMs = tfMeta.minutes * 60 * 1000;
   const waveIdx =
@@ -143,14 +143,14 @@ export function planNextM15CloseDelta(
   barTimestampOrIndex: string | number,
   symbol: TradingSymbol = 'US100'
 ): number {
-  return planNextCisdCloseDelta(barTimestampOrIndex, symbol, 'M15');
+  return planNextCisdCloseDelta(barTimestampOrIndex, symbol, 'M30');
 }
 
 export function tickFormingCisdBar(
   existingBars: M15CisdBar[],
   nextPrice: number,
   symbol: TradingSymbol = 'US100',
-  timeframe: CisdTimeframe = 'M15'
+  timeframe: CisdTimeframe = 'M30'
 ): CisdDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
   if (existingBars.length === 0) {
@@ -190,10 +190,10 @@ export function finalizeCisdBarAndOpenNext(
   existingBars: M15CisdBar[],
   finalClose: number,
   symbol: TradingSymbol = 'US100',
-  timeframe: CisdTimeframe = 'M15'
+  timeframe: CisdTimeframe = 'M30'
 ): CisdDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M15;
+  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M30;
   const intervalMs = tfMeta.minutes * 60 * 1000;
   if (existingBars.length === 0) {
     return generateInitialCisdSeries(symbol, timeframe);
@@ -244,17 +244,17 @@ export function finalizeM15BarAndOpenNext(
   finalClose: number,
   symbol: TradingSymbol = 'US100'
 ): CisdDetectionResult {
-  return finalizeCisdBarAndOpenNext(existingBars, finalClose, symbol, 'M15');
+  return finalizeCisdBarAndOpenNext(existingBars, finalClose, symbol, 'M30');
 }
 
 export function appendNextCisdBar(
   existingBars: M15CisdBar[],
   symbol: TradingSymbol = 'US100',
   forceSignal?: 'BUY' | 'SELL',
-  timeframe: CisdTimeframe = 'M15'
+  timeframe: CisdTimeframe = 'M30'
 ): CisdDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M15;
+  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M30;
   const barStep = spec.stepSize * tfMeta.stepMult;
   const intervalMs = tfMeta.minutes * 60 * 1000;
 
@@ -412,5 +412,5 @@ export function appendNextM15Bar(
   symbol: TradingSymbol = 'US100',
   forceSignal?: 'BUY' | 'SELL'
 ): CisdDetectionResult {
-  return appendNextCisdBar(existingBars, symbol, forceSignal, 'M15');
+  return appendNextCisdBar(existingBars, symbol, forceSignal, 'M30');
 }

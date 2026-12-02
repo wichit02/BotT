@@ -1,6 +1,6 @@
 {
-  "name": "ท่า T01",
-  "description": "cisd M15 stoch m1",
+  "name": "BGT M30 M5",
+  "description": "cisd M30 stoch M5",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

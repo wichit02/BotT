@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "CST",
-  "short_name": "CST",
-  "description": "CST ระบบเฝ้ากราฟ US100 CISD M15 และ Stoch(15,3,3) M1 แบบ Real-Time แจ้งเตือนเข้ามือถือและ Telegram ทันที",
+  "name": "T305",
+  "short_name": "T305",
+  "description": "T305 ระบบเฝ้ากราฟ US100, BTCUSD และ XAUUSD CISD M30 และ Stoch(15,3,3) M5 แบบ Real-Time แจ้งเตือนเข้ามือถือและ Telegram ทันที",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

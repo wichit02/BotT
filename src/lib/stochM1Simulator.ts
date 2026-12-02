@@ -18,7 +18,7 @@ function formatM1Time(date: Date): string {
   return `${hh}:${mm}`;
 }
 
-// 28-bar cyclic M1 price pattern designed to swing Stoch(15,3,3) smoothly above 80 and below 20
+// 28-bar cyclic M5 price pattern designed to swing Stoch(15,3,3) smoothly above 80 and below 20
 const STOCH_M1_CYCLE = [
   0.55, 0.72, 0.85, 0.92, 0.78, 0.65, 0.45,
   -0.25, -0.45, -0.68, -0.82, -0.95, -0.88, -0.72,
@@ -31,8 +31,8 @@ export function planNextStochM1CloseDelta(
   symbol: TradingSymbol = 'US100'
 ): number {
   const spec = SYMBOL_SPECS[symbol];
-  const barStep = spec.stepSize * 0.42;
-  const intervalMs = 60 * 1000;
+  const barStep = spec.stepSize * 0.72;
+  const intervalMs = 5 * 60 * 1000;
   const waveIdx =
     typeof barTimestampOrIndex === 'string'
       ? Math.round(new Date(barTimestampOrIndex).getTime() / intervalMs)
@@ -47,8 +47,8 @@ export function generateInitialStochM1Series(
   count = 110
 ): StochDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const barStep = spec.stepSize * 0.42;
-  const intervalMs = 60 * 1000;
+  const barStep = spec.stepSize * 0.72;
+  const intervalMs = 5 * 60 * 1000;
   const rawBars: StochRawOhlcBar[] = [];
 
   const nowMs = Math.floor(Date.now() / intervalMs) * intervalMs;
@@ -123,7 +123,7 @@ export function finalizeStochM1BarAndOpenNext(
   symbol: TradingSymbol = 'US100'
 ): StochDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const intervalMs = 60 * 1000;
+  const intervalMs = 5 * 60 * 1000;
   if (existingBars.length === 0) {
     return generateInitialStochM1Series(symbol);
   }
@@ -174,8 +174,8 @@ export function appendNextStochM1Bar(
   forceTarget?: StochSide
 ): StochDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const barStep = spec.stepSize * 0.42;
-  const intervalMs = 60 * 1000;
+  const barStep = spec.stepSize * 0.72;
+  const intervalMs = 5 * 60 * 1000;
 
   const closedPrefix = existingBars.slice(0, -1);
   const rawBars: StochRawOhlcBar[] = (closedPrefix.length >= 20 ? closedPrefix : existingBars).map(

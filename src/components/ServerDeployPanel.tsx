@@ -567,7 +567,7 @@ TELEGRAM_MODE=always`;
                 className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-900"
               />
               <span>
-                บันทึกข้อมูลสัญญาณ M15 ล่าสุด (<code className="font-mono">data/signals-log.json</code>) ขึ้น GitHub อัตโนมัติ
+                บันทึกข้อมูลสัญญาณ M30 ล่าสุด (<code className="font-mono">data/signals-log.json</code>) ขึ้น GitHub อัตโนมัติ
               </span>
             </label>
           </div>
@@ -845,7 +845,7 @@ TELEGRAM_MODE=always`;
               <li>
                 ตั้ง <strong>UptimeRobot</strong> (ฟรี) ให้เรียก{' '}
                 <code className="font-mono text-slate-800 dark:text-slate-200">https://โดเมนของคุณ/api/health</code>{' '}
-                ทุก 5 นาที เพื่อกัน Render Free Tier หลับ ระบบจะได้เฝ้า M15 และส่งเข้า Telegram ตลอด 24 ชม.
+                ทุก 5 นาที เพื่อกัน Render Free Tier หลับ ระบบจะได้เฝ้า M30 และส่งเข้า Telegram ตลอด 24 ชม.
               </li>
             </ol>
           </div>
@@ -867,7 +867,7 @@ TELEGRAM_MODE=always`;
                 {filesPreview.map((file) => (
                   <div key={file}>{file}</div>
                 ))}
-                <div className="text-blue-700 font-medium dark:text-blue-400">data/signals-log.json (อัปเดตสัญญาณ M15)</div>
+                <div className="text-blue-700 font-medium dark:text-blue-400">data/signals-log.json (อัปเดตสัญญาณ M30)</div>
               </div>
             ) : (
               <p className="text-[13px] text-slate-500 dark:text-slate-400">กำลังโหลดรายการไฟล์...</p>

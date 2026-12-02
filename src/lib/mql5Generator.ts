@@ -42,7 +42,7 @@ export const DEFAULT_MQL5_CONFIG: Mql5Config = {
   telegramChatId: '8217822307',
   soundFile: 'ao_alert_10s.wav',
   customPrefix: 'AO M5',
-  watchlistSymbols: 'US100',
+  watchlistSymbols: 'US100,BTCUSD,XAUUSD',
   drawZeroLine: true,
 };
 

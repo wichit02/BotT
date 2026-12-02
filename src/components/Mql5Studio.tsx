@@ -313,7 +313,7 @@ export const Mql5Studio: React.FC<Mql5StudioProps> = ({
               onChange={(e) =>
                 onChangeConfig({ ...config, watchlistSymbols: e.target.value })
               }
-              placeholder="US100"
+              placeholder="US100,BTCUSD,XAUUSD"
               className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-400"
             />
           </div>
