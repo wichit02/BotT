@@ -1741,32 +1741,37 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
               </div>
             </div>
 
-            {currentLegDirection && (
-              <span
-                title={
-                  currentLegDirection === 'BUY'
-                    ? `${activeTimeframe}: แนวโน้มปัจจุบัน ขาขึ้น (BUY)`
-                    : `${activeTimeframe}: แนวโน้มปัจจุบัน ขาลง (SELL)`
-                }
-                aria-label={
-                  currentLegDirection === 'BUY'
-                    ? `${activeTimeframe} ขาขึ้น`
-                    : `${activeTimeframe} ขาลง`
-                }
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-extrabold tracking-tight shadow-sm ${
-                  currentLegDirection === 'BUY'
-                    ? 'bg-[#22e53b] text-neutral-950 ring-1 ring-[#4ade80]'
-                    : 'bg-[#facc15] text-neutral-950 ring-1 ring-[#fde047]'
-                }`}
-              >
-                {currentLegDirection === 'BUY' ? (
-                  <ArrowUp className="h-5 w-5 sm:h-6 sm:w-6 stroke-[3.25]" />
-                ) : (
-                  <ArrowDown className="h-5 w-5 sm:h-6 sm:w-6 stroke-[3.25]" />
-                )}
-                <span>{currentLegDirection === 'BUY' ? 'ขาขึ้น' : 'ขาลง'}</span>
+            <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+              <span className="font-mono text-2xl sm:text-3xl font-extrabold leading-none tracking-tight text-[#facc15] select-none">
+                {activeTimeframe}
               </span>
-            )}
+              {currentLegDirection && (
+                <span
+                  title={
+                    currentLegDirection === 'BUY'
+                      ? `${activeTimeframe}: แนวโน้มปัจจุบัน ขาขึ้น (BUY)`
+                      : `${activeTimeframe}: แนวโน้มปัจจุบัน ขาลง (SELL)`
+                  }
+                  aria-label={
+                    currentLegDirection === 'BUY'
+                      ? `${activeTimeframe} ขาขึ้น`
+                      : `${activeTimeframe} ขาลง`
+                  }
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-extrabold tracking-tight shadow-sm ${
+                    currentLegDirection === 'BUY'
+                      ? 'bg-[#22e53b] text-neutral-950 ring-1 ring-[#4ade80]'
+                      : 'bg-[#facc15] text-neutral-950 ring-1 ring-[#fde047]'
+                  }`}
+                >
+                  {currentLegDirection === 'BUY' ? (
+                    <ArrowUp className="h-5 w-5 sm:h-6 sm:w-6 stroke-[3.25]" />
+                  ) : (
+                    <ArrowDown className="h-5 w-5 sm:h-6 sm:w-6 stroke-[3.25]" />
+                  )}
+                  <span>{currentLegDirection === 'BUY' ? 'ขาขึ้น' : 'ขาลง'}</span>
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Interactive MT5 Candlestick SVG */}
