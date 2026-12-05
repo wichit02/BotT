@@ -41,9 +41,9 @@ interface MarketFeedResult {
 type AoTimeframe = 'M5';
 const AO_TIMEFRAME_ORDER: AoTimeframe[] = ['M5'];
 
-type CisdTimeframe = 'M30' | 'M5' | 'H4';
-const CISD_TIMEFRAME_ORDER: CisdTimeframe[] = ['M30', 'M5'];
-const CISD_CHART_TIMEFRAMES: CisdTimeframe[] = ['H4', 'M30', 'M5'];
+type CisdTimeframe = 'M30' | 'M15' | 'M5' | 'M1' | 'H4';
+const CISD_TIMEFRAME_ORDER: CisdTimeframe[] = ['M30', 'M15', 'M5', 'M1'];
+const CISD_CHART_TIMEFRAMES: CisdTimeframe[] = ['H4', 'M30', 'M15', 'M5', 'M1'];
 
 interface MonitorAlertEvent {
   id: string;
@@ -128,7 +128,9 @@ interface PersistedServerState {
   vapidKeys: { publicKey: string; privateKey: string };
   enabled: boolean;
   m30Enabled: boolean;
+  m15Enabled?: boolean;
   m5Enabled: boolean;
+  m1Enabled?: boolean;
   multiAssetDefaultedV3?: boolean;
   m5CisdMigratedV5?: boolean;
   symbols: TradingSymbol[];
@@ -140,7 +142,9 @@ interface PersistedServerState {
   telegramSenderExplicitlySet?: boolean;
   direction: 'both' | 'buy_only' | 'sell_only';
   m30Direction: 'both' | 'buy_only' | 'sell_only';
+  m15Direction?: 'both' | 'buy_only' | 'sell_only';
   m5Direction: 'both' | 'buy_only' | 'sell_only';
+  m1Direction?: 'both' | 'buy_only' | 'sell_only';
   aoImmediateCross: boolean;
   aoTimeframes: AoTimeframe[];
   cisdTimeframes: CisdTimeframe[];
@@ -253,15 +257,25 @@ function loadPersistedState(): PersistedServerState {
           ? parsedValidSymbols
           : [...ALL_SYMBOLS];
 
-      const rawM30Enabled = parsed.m30Enabled ?? parsed.m15Enabled;
-      const rawM30Dir = parsed.m30Direction ?? parsed.m15Direction;
+      const rawM30Enabled = hasM5CisdMigration
+        ? parsed.m30Enabled
+        : (parsed.m30Enabled ?? parsed.m15Enabled);
+      const rawM30Dir = hasM5CisdMigration
+        ? parsed.m30Direction
+        : (parsed.m30Direction ?? parsed.m15Direction);
 
       const m30Enabled = typeof rawM30Enabled === 'boolean' ? rawM30Enabled : true;
+      const m15Enabled = hasM5CisdMigration && typeof parsed.m15Enabled === 'boolean'
+        ? parsed.m15Enabled
+        : false;
       const m5Enabled = hasM5CisdMigration
         ? typeof parsed.m5Enabled === 'boolean'
           ? parsed.m5Enabled
           : true
         : true;
+      const m1Enabled = hasM5CisdMigration && typeof parsed.m1Enabled === 'boolean'
+        ? parsed.m1Enabled
+        : false;
 
       const parsedCisdTfs = Array.isArray(parsed.cisdTimeframes)
         ? parsed.cisdTimeframes
@@ -276,7 +290,9 @@ function loadPersistedState(): PersistedServerState {
         vapidKeys,
         enabled: false,
         m30Enabled,
+        m15Enabled,
         m5Enabled,
+        m1Enabled,
         multiAssetDefaultedV3: true,
         m5CisdMigratedV5: true,
         symbols,
@@ -316,9 +332,17 @@ function loadPersistedState(): PersistedServerState {
           rawM30Dir === 'buy_only' || rawM30Dir === 'sell_only'
             ? rawM30Dir
             : 'both',
+        m15Direction:
+          hasM5CisdMigration && (parsed.m15Direction === 'buy_only' || parsed.m15Direction === 'sell_only')
+            ? parsed.m15Direction
+            : 'both',
         m5Direction:
           parsed.m5Direction === 'buy_only' || parsed.m5Direction === 'sell_only'
             ? parsed.m5Direction
+            : 'both',
+        m1Direction:
+          hasM5CisdMigration && (parsed.m1Direction === 'buy_only' || parsed.m1Direction === 'sell_only')
+            ? parsed.m1Direction
             : 'both',
         aoImmediateCross:
           typeof parsed.aoImmediateCross === 'boolean' ? parsed.aoImmediateCross : true,
@@ -379,7 +403,9 @@ function loadPersistedState(): PersistedServerState {
     vapidKeys,
     enabled: false,
     m30Enabled: true,
+    m15Enabled: false,
     m5Enabled: true,
+    m1Enabled: false,
     multiAssetDefaultedV3: true,
     m5CisdMigratedV5: true,
     symbols: [...ALL_SYMBOLS],
@@ -391,7 +417,9 @@ function loadPersistedState(): PersistedServerState {
     telegramSenderExplicitlySet: false,
     direction: 'both',
     m30Direction: 'both',
+    m15Direction: 'both',
     m5Direction: 'both',
+    m1Direction: 'both',
     aoImmediateCross: true,
     aoTimeframes: ['M5'],
     cisdTimeframes: ['M30', 'M5'],
@@ -1837,7 +1865,9 @@ const YAHOO_CISD_PARAMS: Record<
     cacheMs: 3000,
   },
   M30: { interval: '30m', range: '30d', bucketMinutes: 30, maxAgeMinutes: 90, cacheMs: 1500 },
+  M15: { interval: '15m', range: '15d', bucketMinutes: 15, maxAgeMinutes: 45, cacheMs: 1500 },
   M5: { interval: '5m', range: '5d', bucketMinutes: 5, maxAgeMinutes: 20, cacheMs: 1500 },
+  M1: { interval: '1m', range: '1d', bucketMinutes: 1, maxAgeMinutes: 10, cacheMs: 1200 },
 };
 
 function formatCisdTimeLabel(date: Date, timeframe: CisdTimeframe): string {
@@ -2304,7 +2334,9 @@ interface CfdSymbolStreamState {
   lastBid: number;
   lastAsk: number;
   lastTickSec: number;
+  barsM1: Map<number, StreamOhlcBar>;
   barsM5: Map<number, StreamOhlcBar>;
+  barsM15: Map<number, StreamOhlcBar>;
   barsM30: Map<number, StreamOhlcBar>;
   barsH4: Map<number, StreamOhlcBar>;
   ws: any;
@@ -2325,7 +2357,9 @@ function createCfdStreamState(sym: TradingSymbol): CfdSymbolStreamState {
     lastBid: 0,
     lastAsk: 0,
     lastTickSec: 0,
+    barsM1: new Map(),
     barsM5: new Map(),
+    barsM15: new Map(),
     barsM30: new Map(),
     barsH4: new Map(),
     ws: null,
@@ -2418,7 +2452,9 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
   st.activeBrokerSymbol = brokerSym;
   st.lastConnectAttemptMs = Date.now();
   const switchedBroker = st.barsBrokerSymbol !== brokerSym;
+  let pendingClearM1 = switchedBroker;
   let pendingClearM5 = switchedBroker;
+  let pendingClearM15 = switchedBroker;
   let pendingClearM30 = switchedBroker;
   let pendingClearH4 = switchedBroker;
 
@@ -2438,7 +2474,9 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
   st.ws = ws;
   const suffix = Math.random().toString(36).slice(2, 8);
   const qs = `qs_${suffix}`;
+  const cs1 = `cs1_${suffix}`;
   const cs5 = `cs5_${suffix}`;
+  const cs15 = `cs15_${suffix}`;
   const cs30 = `cs30_${suffix}`;
   const cs240 = `cs240_${suffix}`;
 
@@ -2455,9 +2493,18 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
         ? { symbol: brokerSym }
         : { symbol: brokerSym, adjustment: 'splits' };
     const resolvedSpec = `=${JSON.stringify(resolveObj)}`;
+
+    sendTvPacket(ws, 'chart_create_session', [cs1, '']);
+    sendTvPacket(ws, 'resolve_symbol', [cs1, 'sds_sym_1', resolvedSpec]);
+    sendTvPacket(ws, 'create_series', [cs1, 'sds_1', 's1', 'sds_sym_1', '1', 200, '']);
+
     sendTvPacket(ws, 'chart_create_session', [cs5, '']);
     sendTvPacket(ws, 'resolve_symbol', [cs5, 'sds_sym_5', resolvedSpec]);
     sendTvPacket(ws, 'create_series', [cs5, 'sds_5', 's1', 'sds_sym_5', '5', 200, '']);
+
+    sendTvPacket(ws, 'chart_create_session', [cs15, '']);
+    sendTvPacket(ws, 'resolve_symbol', [cs15, 'sds_sym_15', resolvedSpec]);
+    sendTvPacket(ws, 'create_series', [cs15, 'sds_15', 's1', 'sds_sym_15', '15', 140, '']);
 
     sendTvPacket(ws, 'chart_create_session', [cs30, '']);
     sendTvPacket(ws, 'resolve_symbol', [cs30, 'sds_sym_30', resolvedSpec]);
@@ -2519,6 +2566,15 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
           }
         } else if ((msg.m === 'timescale_update' || msg.m === 'du') && Array.isArray(msg.p)) {
           const payload = msg.p[1] || {};
+          if (Array.isArray(payload.sds_1?.s) && payload.sds_1.s.length > 0) {
+            if (pendingClearM1 && payload.sds_1.s.length >= 20) {
+              st.barsM1.clear();
+              pendingClearM1 = false;
+              st.barsBrokerSymbol = brokerSym;
+            }
+            applyTvSeriesUpdate(st.barsM1, payload.sds_1.s);
+            st.lastDataPacketMs = Date.now();
+          }
           if (Array.isArray(payload.sds_5?.s) && payload.sds_5.s.length > 0) {
             if (pendingClearM5 && payload.sds_5.s.length >= 20) {
               st.barsM5.clear();
@@ -2526,6 +2582,15 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
               st.barsBrokerSymbol = brokerSym;
             }
             applyTvSeriesUpdate(st.barsM5, payload.sds_5.s);
+            st.lastDataPacketMs = Date.now();
+          }
+          if (Array.isArray(payload.sds_15?.s) && payload.sds_15.s.length > 0) {
+            if (pendingClearM15 && payload.sds_15.s.length >= 20) {
+              st.barsM15.clear();
+              pendingClearM15 = false;
+              st.barsBrokerSymbol = brokerSym;
+            }
+            applyTvSeriesUpdate(st.barsM15, payload.sds_15.s);
             st.lastDataPacketMs = Date.now();
           }
           if (Array.isArray(payload.sds_30?.s) && payload.sds_30.s.length > 0) {
@@ -2589,7 +2654,11 @@ setInterval(() => {
       st.connected &&
       st.lastConnectAttemptMs > 0 &&
       now - st.lastConnectAttemptMs > 12000 &&
-      (st.barsM5.size < 20 || st.barsM30.size < 20 || st.barsH4.size < 20);
+      (st.barsM1.size < 20 ||
+        st.barsM5.size < 20 ||
+        st.barsM15.size < 20 ||
+        st.barsM30.size < 20 ||
+        st.barsH4.size < 20);
     // BTCUSD streams 24/7; recycle if heartbeats arrive without any tick/candle update for >45s
     const stalledCryptoFeed =
       sym === 'BTCUSD' &&
@@ -2609,9 +2678,13 @@ function getCfdStreamBars(symbol: TradingSymbol, timeframe: CisdTimeframe): Stre
   const map =
     timeframe === 'H4'
       ? st.barsH4
+      : timeframe === 'M30'
+      ? st.barsM30
+      : timeframe === 'M15'
+      ? st.barsM15
       : timeframe === 'M5'
       ? st.barsM5
-      : st.barsM30;
+      : st.barsM1;
   return [...map.values()].sort((a, b) => a.tsSec - b.tsSec);
 }
 
@@ -3161,7 +3234,15 @@ async function broadcastWebPush(payload: {
 }
 
 async function runBackgroundMonitorCycle() {
-  if ((!persisted.m30Enabled && !persisted.m5Enabled) || monitorRuntime.isRunningCycle) return;
+  if (
+    (!persisted.m30Enabled &&
+      !persisted.m15Enabled &&
+      !persisted.m5Enabled &&
+      !persisted.m1Enabled) ||
+    monitorRuntime.isRunningCycle
+  ) {
+    return;
+  }
   const activeSymbols = persisted.symbols.length > 0 ? persisted.symbols : ALL_SYMBOLS;
   // Wait briefly on cold boot for real-time TradingView CFD streams so Yahoo futures fallback does not seed mismatched CISD levels
   const waitingForColdStream = activeSymbols.some(
@@ -3181,8 +3262,14 @@ async function runBackgroundMonitorCycle() {
     if (persisted.m30Enabled && persisted.cisdTimeframes.includes('M30')) {
       activeCisdTargets.push('M30');
     }
+    if (persisted.m15Enabled && persisted.cisdTimeframes.includes('M15')) {
+      activeCisdTargets.push('M15');
+    }
     if (persisted.m5Enabled && persisted.cisdTimeframes.includes('M5')) {
       activeCisdTargets.push('M5');
+    }
+    if (persisted.m1Enabled && persisted.cisdTimeframes.includes('M1')) {
+      activeCisdTargets.push('M1');
     }
     if (activeCisdTargets.length === 0) return;
 
@@ -3197,9 +3284,16 @@ async function runBackgroundMonitorCycle() {
             cisdBars[cisdBars.length - 1].timestampIso
           ).getTime();
           const maxAge = YAHOO_CISD_PARAMS[cisdTf].maxAgeMinutes;
-          const wallMaxMinutes = cisdTf === 'M5' ? 120 : 360;
+          const wallMaxMinutes =
+            cisdTf === 'M1' ? 30 : cisdTf === 'M5' ? 120 : cisdTf === 'M15' ? 240 : 360;
           const dirSetting =
-            cisdTf === 'M5' ? persisted.m5Direction : persisted.m30Direction;
+            cisdTf === 'M1'
+              ? persisted.m1Direction || 'both'
+              : cisdTf === 'M5'
+              ? persisted.m5Direction
+              : cisdTf === 'M15'
+              ? persisted.m15Direction || 'both'
+              : persisted.m30Direction;
 
           // Chronological check of newly closed bars ([n-3] then [n-2])
           const candidateClosedBars = [
@@ -3664,7 +3758,7 @@ async function startServer() {
       return;
     }
     if (!CISD_CHART_TIMEFRAMES.includes(rawTf)) {
-      res.status(400).json({ error: 'รองรับเฉพาะ Timeframe H4, M30 และ M5 สำหรับระบบ CISD' });
+      res.status(400).json({ error: 'รองรับเฉพาะ Timeframe H4, M30, M15, M5 และ M1 สำหรับระบบ CISD' });
       return;
     }
     try {
@@ -3828,7 +3922,9 @@ async function startServer() {
     res.json({
       enabled: persisted.enabled,
       m30Enabled: persisted.m30Enabled,
+      m15Enabled: Boolean(persisted.m15Enabled),
       m5Enabled: persisted.m5Enabled,
+      m1Enabled: Boolean(persisted.m1Enabled),
       symbols: persisted.symbols,
       ntfyTopic: persisted.ntfyTopic,
       telegramHasToken: Boolean(persisted.telegramBotToken),
@@ -3848,7 +3944,9 @@ async function startServer() {
       ),
       direction: persisted.direction,
       m30Direction: persisted.m30Direction,
+      m15Direction: persisted.m15Direction || 'both',
       m5Direction: persisted.m5Direction,
+      m1Direction: persisted.m1Direction || 'both',
       aoImmediateCross: persisted.aoImmediateCross,
       aoTimeframes: persisted.aoTimeframes,
       cisdTimeframes: persisted.cisdTimeframes,
@@ -3877,12 +3975,17 @@ async function startServer() {
     if (typeof body.enabled === 'boolean') {
       persisted.enabled = body.enabled;
     }
-    const nextM30Enabled = body.m30Enabled ?? body.m15Enabled;
-    if (typeof nextM30Enabled === 'boolean') {
-      persisted.m30Enabled = nextM30Enabled;
+    if (typeof body.m30Enabled === 'boolean') {
+      persisted.m30Enabled = body.m30Enabled;
+    }
+    if (typeof body.m15Enabled === 'boolean') {
+      persisted.m15Enabled = body.m15Enabled;
     }
     if (typeof body.m5Enabled === 'boolean') {
       persisted.m5Enabled = body.m5Enabled;
+    }
+    if (typeof body.m1Enabled === 'boolean') {
+      persisted.m1Enabled = body.m1Enabled;
     }
     if (typeof body.aoImmediateCross === 'boolean') {
       persisted.aoImmediateCross = body.aoImmediateCross;
@@ -3895,18 +3998,33 @@ async function startServer() {
           CISD_TIMEFRAME_ORDER.includes(t as CisdTimeframe)
         );
       persisted.cisdTimeframes = Array.from(new Set<CisdTimeframe>(validCisd));
-      if (typeof nextM30Enabled !== 'boolean') {
+      if (typeof body.m30Enabled !== 'boolean') {
         persisted.m30Enabled = persisted.cisdTimeframes.includes('M30');
+      }
+      if (typeof body.m15Enabled !== 'boolean') {
+        persisted.m15Enabled = persisted.cisdTimeframes.includes('M15');
       }
       if (typeof body.m5Enabled !== 'boolean') {
         persisted.m5Enabled = persisted.cisdTimeframes.includes('M5');
       }
-    } else if (typeof nextM30Enabled === 'boolean' || typeof body.m5Enabled === 'boolean') {
+      if (typeof body.m1Enabled !== 'boolean') {
+        persisted.m1Enabled = persisted.cisdTimeframes.includes('M1');
+      }
+    } else if (
+      typeof body.m30Enabled === 'boolean' ||
+      typeof body.m15Enabled === 'boolean' ||
+      typeof body.m5Enabled === 'boolean' ||
+      typeof body.m1Enabled === 'boolean'
+    ) {
       const nextTfs = new Set<CisdTimeframe>(persisted.cisdTimeframes);
       if (persisted.m30Enabled) nextTfs.add('M30');
       else nextTfs.delete('M30');
+      if (persisted.m15Enabled) nextTfs.add('M15');
+      else nextTfs.delete('M15');
       if (persisted.m5Enabled) nextTfs.add('M5');
       else nextTfs.delete('M5');
+      if (persisted.m1Enabled) nextTfs.add('M1');
+      else nextTfs.delete('M1');
       persisted.cisdTimeframes = CISD_TIMEFRAME_ORDER.filter((tf) => nextTfs.has(tf));
     }
     if (Array.isArray(body.symbols)) {
@@ -3952,13 +4070,19 @@ async function startServer() {
     ) {
       persisted.direction = body.direction;
     }
-    const nextM30Dir = body.m30Direction ?? body.m15Direction;
     if (
-      nextM30Dir === 'both' ||
-      nextM30Dir === 'buy_only' ||
-      nextM30Dir === 'sell_only'
+      body.m30Direction === 'both' ||
+      body.m30Direction === 'buy_only' ||
+      body.m30Direction === 'sell_only'
     ) {
-      persisted.m30Direction = nextM30Dir;
+      persisted.m30Direction = body.m30Direction;
+    }
+    if (
+      body.m15Direction === 'both' ||
+      body.m15Direction === 'buy_only' ||
+      body.m15Direction === 'sell_only'
+    ) {
+      persisted.m15Direction = body.m15Direction;
     }
     if (
       body.m5Direction === 'both' ||
@@ -3967,17 +4091,26 @@ async function startServer() {
     ) {
       persisted.m5Direction = body.m5Direction;
     }
+    if (
+      body.m1Direction === 'both' ||
+      body.m1Direction === 'buy_only' ||
+      body.m1Direction === 'sell_only'
+    ) {
+      persisted.m1Direction = body.m1Direction;
+    }
 
     syncPersistence();
 
-    if (persisted.m30Enabled || persisted.m5Enabled) {
+    if (persisted.m30Enabled || persisted.m15Enabled || persisted.m5Enabled || persisted.m1Enabled) {
       void runBackgroundMonitorCycle();
     }
 
     res.json({
       enabled: persisted.enabled,
       m30Enabled: persisted.m30Enabled,
+      m15Enabled: Boolean(persisted.m15Enabled),
       m5Enabled: persisted.m5Enabled,
+      m1Enabled: Boolean(persisted.m1Enabled),
       symbols: persisted.symbols,
       ntfyTopic: persisted.ntfyTopic,
       telegramHasToken: Boolean(persisted.telegramBotToken),
@@ -3994,7 +4127,9 @@ async function startServer() {
       serverLabel: getServerRuntimeIdentity().label,
       direction: persisted.direction,
       m30Direction: persisted.m30Direction,
+      m15Direction: persisted.m15Direction || 'both',
       m5Direction: persisted.m5Direction,
+      m1Direction: persisted.m1Direction || 'both',
       aoImmediateCross: persisted.aoImmediateCross,
       aoTimeframes: persisted.aoTimeframes,
       cisdTimeframes: persisted.cisdTimeframes,
@@ -4141,11 +4276,11 @@ async function startServer() {
     const mode = body.mode === 'live' ? 'live' : 'sim';
     const timestampIso = String(body.timestampIso || new Date().toISOString());
 
-    // H4 is view-only; allow CISD notifications on M30 and M5
+    // H4 is view-only; allow CISD notifications on M30, M15, M5, and M1
     if (
       timeframe === 'H4' ||
       strategy !== 'CISD' ||
-      (timeframe !== 'M30' && timeframe !== 'M5')
+      !CISD_TIMEFRAME_ORDER.includes(timeframe as CisdTimeframe)
     ) {
       res.json({
         ok: false,
@@ -4164,8 +4299,12 @@ async function startServer() {
       const isTfEnabled =
         timeframe === 'M30'
           ? persisted.m30Enabled
+          : timeframe === 'M15'
+          ? Boolean(persisted.m15Enabled)
           : timeframe === 'M5'
           ? persisted.m5Enabled
+          : timeframe === 'M1'
+          ? Boolean(persisted.m1Enabled)
           : false;
       if (!isTfEnabled || !persisted.cisdTimeframes.includes(timeframe as CisdTimeframe)) {
         res.json({ ok: false, skipped: true, reason: 'cisd_timeframe_disabled' });
