@@ -5,6 +5,8 @@ import {
   Pause,
   SkipForward,
   RotateCcw,
+  ArrowUp,
+  ArrowDown,
   ArrowUpRight,
   ArrowDownRight,
   Bell,
@@ -1141,6 +1143,23 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
     intrabarTestingDir,
   ]);
 
+  const currentLegDirection: 'BUY' | 'SELL' | null = useMemo(() => {
+    if (seriesState.currentTrend === 'BUY' || seriesState.currentTrend === 'SELL') {
+      return seriesState.currentTrend;
+    }
+    const lastTriggered = [...seriesState.segments]
+      .reverse()
+      .find((s) => s.triggeredDirection === 'BUY' || s.triggeredDirection === 'SELL');
+    if (lastTriggered?.triggeredDirection) {
+      return lastTriggered.triggeredDirection;
+    }
+    const closedBar =
+      seriesState.bars[seriesState.bars.length - 2] ??
+      seriesState.bars[seriesState.bars.length - 1];
+    if (!closedBar) return null;
+    return closedBar.close >= closedBar.open ? 'BUY' : 'SELL';
+  }, [seriesState.currentTrend, seriesState.segments, seriesState.bars]);
+
   const chartMetrics = useMemo(() => {
     const highs = visibleBars.map((b) => b.high);
     const lows = visibleBars.map((b) => b.low);
@@ -1648,77 +1667,106 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
             : 'flex flex-col rounded-xl border border-neutral-800 bg-black p-3 sm:p-4 text-neutral-200 shadow-sm'
         }
       >
-          {/* Top Readout Strip */}
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-900 px-1 pb-2 text-xs">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-semibold text-[#1e90ff]">
-                {spec.brokerLabel} · {activeTimeframe} · CISD
-              </span>
-              {feedMode === 'live' && (
-                <span className="inline-flex items-center gap-1.5 text-neutral-300">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      marketState === 'MARKET CLOSED'
-                        ? 'bg-neutral-500'
-                        : 'bg-emerald-400 animate-pulse'
-                    }`}
-                  />
-                  {marketState === 'MARKET CLOSED'
-                    ? 'ตลาดปิด (ล่าสุด)'
-                    : feedProvider === 'xm_bridge'
-                    ? `XM MT5 Live Bridge · สด 2 วิ${lastTickTime ? ` · ${lastTickTime}` : ''}`
-                    : feedProvider === 'cfd_ws'
-                    ? `MT5 Forex CFD (${spec.label}${brokerSymbolLabel ? ` · ${brokerSymbolLabel}` : ''}) · สด 2 วิ${
-                        lastTickTime ? ` · ${lastTickTime}` : ''
-                      }`
-                    : `MT5 เรียลไทม์ (2s)${lastTickTime ? ` · ${lastTickTime}` : ''}`}
+          {/* Top Readout Strip + Top-Right Trend Arrow */}
+          <div className="mb-2 flex items-start justify-between gap-2 border-b border-neutral-900 px-1 pb-2 text-xs">
+            <div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="font-semibold text-[#1e90ff]">
+                  {spec.brokerLabel} · {activeTimeframe} · CISD
                 </span>
-              )}
-              {feedMode === 'sim' && (
-                <span className="inline-flex items-center gap-1.5 text-neutral-300">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      isPlaying ? 'bg-amber-400 animate-pulse' : 'bg-neutral-500'
-                    }`}
-                  />
-                  {isPlaying
-                    ? `จำลองกำลังวิ่ง (${Math.max(1, simTickStep)}/4 รอปิดแท่ง)`
-                    : 'โหมดจำลอง'}
+                {feedMode === 'live' && (
+                  <span className="inline-flex items-center gap-1.5 text-neutral-300">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        marketState === 'MARKET CLOSED'
+                          ? 'bg-neutral-500'
+                          : 'bg-emerald-400 animate-pulse'
+                      }`}
+                    />
+                    {marketState === 'MARKET CLOSED'
+                      ? 'ตลาดปิด (ล่าสุด)'
+                      : feedProvider === 'xm_bridge'
+                      ? `XM MT5 Live Bridge · สด 2 วิ${lastTickTime ? ` · ${lastTickTime}` : ''}`
+                      : feedProvider === 'cfd_ws'
+                      ? `MT5 Forex CFD (${spec.label}${brokerSymbolLabel ? ` · ${brokerSymbolLabel}` : ''}) · สด 2 วิ${
+                          lastTickTime ? ` · ${lastTickTime}` : ''
+                        }`
+                      : `MT5 เรียลไทม์ (2s)${lastTickTime ? ` · ${lastTickTime}` : ''}`}
+                  </span>
+                )}
+                {feedMode === 'sim' && (
+                  <span className="inline-flex items-center gap-1.5 text-neutral-300">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        isPlaying ? 'bg-amber-400 animate-pulse' : 'bg-neutral-500'
+                      }`}
+                    />
+                    {isPlaying
+                      ? `จำลองกำลังวิ่ง (${Math.max(1, simTickStep)}/4 รอปิดแท่ง)`
+                      : 'โหมดจำลอง'}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+                <span className="text-neutral-400">{activeBar.timeLabel}</span>
+                <span className="hidden sm:inline text-neutral-400">
+                  O {activeBar.open.toFixed(spec.digits)} · H {activeBar.high.toFixed(spec.digits)} · L {activeBar.low.toFixed(spec.digits)}
                 </span>
-              )}
+                <span
+                  className={`font-medium transition-colors ${
+                    tickFlash === 'up'
+                      ? 'text-sky-400'
+                      : tickFlash === 'down'
+                      ? 'text-rose-400'
+                      : 'text-neutral-100'
+                  }`}
+                >
+                  C {activeBar.close.toFixed(spec.digits)}
+                </span>
+                {intrabarTestingDir && hoveredIdx === null && (
+                  <span className="font-semibold text-amber-300">
+                    ทะลุ CISD รอปิดแท่ง...
+                  </span>
+                )}
+                {activeBar.closedBelowCisd && (
+                  <span className="font-semibold text-yellow-400">
+                    ปิดต่ำกว่า CISD
+                  </span>
+                )}
+                {activeBar.closedAboveCisd && (
+                  <span className="font-semibold text-emerald-400">
+                    ปิดเหนือ CISD
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
-              <span className="text-neutral-400">{activeBar.timeLabel}</span>
-              <span className="hidden sm:inline text-neutral-400">
-                O {activeBar.open.toFixed(spec.digits)} · H {activeBar.high.toFixed(spec.digits)} · L {activeBar.low.toFixed(spec.digits)}
-              </span>
+
+            {currentLegDirection && (
               <span
-                className={`font-medium transition-colors ${
-                  tickFlash === 'up'
-                    ? 'text-sky-400'
-                    : tickFlash === 'down'
-                    ? 'text-rose-400'
-                    : 'text-neutral-100'
+                title={
+                  currentLegDirection === 'BUY'
+                    ? `${activeTimeframe}: แนวโน้มปัจจุบัน ขาขึ้น (BUY)`
+                    : `${activeTimeframe}: แนวโน้มปัจจุบัน ขาลง (SELL)`
+                }
+                aria-label={
+                  currentLegDirection === 'BUY'
+                    ? `${activeTimeframe} ขาขึ้น`
+                    : `${activeTimeframe} ขาลง`
+                }
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-tight ${
+                  currentLegDirection === 'BUY'
+                    ? 'border-[#22e53b]/40 bg-[#22e53b]/15 text-[#22e53b]'
+                    : 'border-[#facc15]/40 bg-[#facc15]/15 text-[#facc15]'
                 }`}
               >
-                C {activeBar.close.toFixed(spec.digits)}
+                {currentLegDirection === 'BUY' ? (
+                  <ArrowUp className="h-3.5 w-3.5 stroke-[2.75]" />
+                ) : (
+                  <ArrowDown className="h-3.5 w-3.5 stroke-[2.75]" />
+                )}
+                <span>{currentLegDirection === 'BUY' ? 'ขาขึ้น' : 'ขาลง'}</span>
               </span>
-              {intrabarTestingDir && hoveredIdx === null && (
-                <span className="font-semibold text-amber-300">
-                  ทะลุ CISD รอปิดแท่ง...
-                </span>
-              )}
-              {activeBar.closedBelowCisd && (
-                <span className="font-semibold text-yellow-400">
-                  ปิดต่ำกว่า CISD
-                </span>
-              )}
-              {activeBar.closedAboveCisd && (
-                <span className="font-semibold text-emerald-400">
-                  ปิดเหนือ CISD
-                </span>
-              )}
-            </div>
+            )}
           </div>
 
           {/* Interactive MT5 Candlestick SVG */}
