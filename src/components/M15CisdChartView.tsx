@@ -197,6 +197,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   );
   const [marketState, setMarketState] = useState<string>('');
   const [isLoadingLive, setIsLoadingLive] = useState(false);
+  const [isLiveHydrated, setIsLiveHydrated] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [barCountdown, setBarCountdown] = useState<string>(() =>
     formatTimeframeCountdown(activeTimeframe)
@@ -230,6 +231,12 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   const [alertToast, setAlertToast] = useState<AlertToastFeedback | null>(null);
 
   const isFetchingLiveRef = useRef<boolean>(false);
+  const liveHydratedRef = useRef<boolean>(false);
+  const activeStreamKeyRef = useRef<string>(`${symbol}:${activeTimeframe}`);
+  activeStreamKeyRef.current = `${symbol}:${activeTimeframe}`;
+  const liveRetryTimerRef = useRef<number | null>(null);
+  const feedModeRef = useRef<'live' | 'sim'>(feedMode);
+  feedModeRef.current = feedMode;
   const onSignalDetectedRef = useRef(onSignalDetected);
   onSignalDetectedRef.current = onSignalDetected;
 
@@ -291,6 +298,9 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       stopAudioAndTimer();
       if (tickFlashTimerRef.current !== null) {
         window.clearTimeout(tickFlashTimerRef.current);
+      }
+      if (liveRetryTimerRef.current !== null) {
+        window.clearTimeout(liveRetryTimerRef.current);
       }
     };
   }, []);
@@ -583,12 +593,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       targetTf: CisdTimeframe,
       options?: { updateChart?: boolean; fresh?: boolean; showSpinner?: boolean }
     ) => {
+      const reqKey = `${targetSymbol}:${targetTf}`;
       if (isFetchingLiveRef.current && !options?.fresh) return;
       isFetchingLiveRef.current = true;
       const updateChart = options?.updateChart ?? true;
       const freshParam = options?.fresh ? '&fresh=1' : '';
       const showSpinner = options?.showSpinner ?? false;
-      if (updateChart && (showSpinner || barsRef.current.length === 0)) {
+      if (updateChart && (showSpinner || !liveHydratedRef.current || barsRef.current.length === 0)) {
         setIsLoadingLive(true);
       }
       if (updateChart) {
@@ -605,7 +616,18 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
           throw new Error(errBody.error || `ดึงข้อมูลกราฟจริง ${targetTf} ไม่สำเร็จ`);
         }
         const data = (await res.json()) as LiveM15FeedResponse;
-        if (updateChart) {
+        if (!Array.isArray(data.bars) || data.bars.length === 0) {
+          throw new Error(`ยังไม่มีข้อมูลแท่งเทียน ${targetSymbol} ${targetTf}`);
+        }
+        const stillCurrent =
+          activeStreamKeyRef.current === reqKey && feedModeRef.current === 'live';
+        if (updateChart && stillCurrent) {
+          if (liveRetryTimerRef.current !== null) {
+            window.clearTimeout(liveRetryTimerRef.current);
+            liveRetryTimerRef.current = null;
+          }
+          liveHydratedRef.current = true;
+          setIsLiveHydrated(true);
           setSeriesState({
             bars: data.bars,
             segments: data.segments,
@@ -675,12 +697,25 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
           }
         }
       } catch (err: any) {
-        if (updateChart) {
+        const stillCurrent =
+          activeStreamKeyRef.current === reqKey && feedModeRef.current === 'live';
+        if (updateChart && stillCurrent) {
           setLiveError(err?.message || `เชื่อมต่อฟีดกราฟจริง ${targetTf} ไม่สำเร็จ`);
+          if (!liveHydratedRef.current && liveRetryTimerRef.current === null) {
+            liveRetryTimerRef.current = window.setTimeout(() => {
+              liveRetryTimerRef.current = null;
+              if (activeStreamKeyRef.current === reqKey && feedModeRef.current === 'live') {
+                void fetchLiveCisdBarsFnRef.current(targetSymbol, targetTf, {
+                  updateChart: true,
+                  fresh: true,
+                });
+              }
+            }, 700);
+          }
         }
       } finally {
         isFetchingLiveRef.current = false;
-        if (updateChart) {
+        if (updateChart && activeStreamKeyRef.current === reqKey) {
           setIsLoadingLive(false);
         }
       }
@@ -704,6 +739,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         fetchedAt: string;
       };
       if (!Number.isFinite(tick.price) || tick.price <= 0) return;
+      if (
+        feedModeRef.current !== 'live' ||
+        !activeStreamKeyRef.current.startsWith(`${targetSymbol}:`) ||
+        !liveHydratedRef.current
+      ) {
+        return;
+      }
 
       setMarketState(tick.marketState);
       if (tick.feedProvider) setFeedProvider(tick.feedProvider);
@@ -716,10 +758,15 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         })
       );
 
+      let priceOutOfRange = false;
       setSeriesState((prev) => {
-        if (prev.bars.length === 0) return prev;
+        if (!liveHydratedRef.current || prev.bars.length === 0) return prev;
         const lastIdx = prev.bars.length - 1;
         const lastBar = prev.bars[lastIdx];
+        if (Math.abs(tick.price - lastBar.close) / Math.max(1, lastBar.close) > 0.35) {
+          priceOutOfRange = true;
+          return prev;
+        }
         if (tick.price !== lastBar.close) {
           setTickFlash(tick.price > lastBar.close ? 'up' : 'down');
           if (tickFlashTimerRef.current !== null) {
@@ -741,6 +788,15 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
           bars: nextBars,
         };
       });
+      if (priceOutOfRange) {
+        const [, tf] = activeStreamKeyRef.current.split(':') as [TradingSymbol, CisdTimeframe];
+        if (tf) {
+          void fetchLiveCisdBarsFnRef.current(targetSymbol, tf, {
+            updateChart: true,
+            fresh: true,
+          });
+        }
+      }
     } catch {
       // Transient tick error; bar polling keeps state consistent
     }
@@ -789,13 +845,24 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   const handleChangeFeedMode = (nextMode: 'live' | 'sim') => {
     setIsPlaying(false);
     setFeedMode(nextMode);
+    feedModeRef.current = nextMode;
     setHoveredIdx(null);
     setLiveError(null);
     simPlanRef.current = null;
     setSimTickStep(0);
+    if (liveRetryTimerRef.current !== null) {
+      window.clearTimeout(liveRetryTimerRef.current);
+      liveRetryTimerRef.current = null;
+    }
     if (nextMode === 'sim') {
+      liveHydratedRef.current = false;
+      setIsLiveHydrated(false);
       setSeriesState(generateInitialCisdSeries(symbol, activeTimeframe));
       setMarketState('');
+    } else {
+      liveHydratedRef.current = false;
+      setIsLiveHydrated(false);
+      isFetchingLiveRef.current = false;
     }
   };
 
@@ -1107,6 +1174,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
     setSimTickStep(0);
     setFeedProvider(null);
     setBrokerSymbolLabel('');
+    liveHydratedRef.current = false;
+    setIsLiveHydrated(false);
+    isFetchingLiveRef.current = false;
+    if (liveRetryTimerRef.current !== null) {
+      window.clearTimeout(liveRetryTimerRef.current);
+      liveRetryTimerRef.current = null;
+    }
     setSeriesState(generateInitialCisdSeries(symbol, activeTimeframe));
   }, [symbol, activeTimeframe]);
 
@@ -1134,7 +1208,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
     });
 
     return () => window.cancelAnimationFrame(rafId);
-  }, [activeTimeframe, feedMode, isWebMode, visibleBars.length, plotLeft, slotW, svgW]);
+  }, [symbol, activeTimeframe, feedMode, isWebMode, isLiveHydrated, visibleBars.length, plotLeft, slotW, svgW]);
 
   const priceToY = (p: number) => {
     const ratio =
@@ -1634,6 +1708,29 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
             }}
             className="relative w-full overflow-x-auto"
           >
+            {feedMode === 'live' && !isLiveHydrated && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-black/80 px-4 text-center backdrop-blur-[1px]">
+                <RefreshCw className="h-5 w-5 animate-spin text-sky-400" />
+                <p className="text-xs font-medium text-neutral-200">
+                  กำลังโหลดกราฟจริง {symbol} {activeTimeframe}...
+                </p>
+                {liveError && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void fetchLiveCisdBars(symbol, activeTimeframe, {
+                        updateChart: true,
+                        fresh: true,
+                        showSpinner: true,
+                      })
+                    }
+                    className="rounded-lg border border-sky-500/40 bg-sky-950/70 px-3 py-1 text-[11px] font-semibold text-sky-300 hover:bg-sky-900/70"
+                  >
+                    ลองโหลดใหม่
+                  </button>
+                )}
+              </div>
+            )}
             <svg
               viewBox={`0 0 ${svgW} ${totalH}`}
               className="h-auto w-full min-w-[600px] select-none"
