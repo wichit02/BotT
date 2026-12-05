@@ -1909,14 +1909,12 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 const x1 = xOriginCenter - candleW * 0.4;
                 const x2 = Math.max(
                   x1 + 24,
-                  Math.min(plotRight - 145, xEndCenter + slotW * 2.5)
+                  Math.min(plotRight - 105, xEndCenter + slotW * 2.5)
                 );
                 const lineColor = watch.direction === 'SELL' ? '#facc15' : '#22e53b';
                 const dirWord = watch.direction === 'SELL' ? 'ลง' : 'ขึ้น';
                 const prefixWord = watch.isTesting ? 'รอปิดแท่ง CISD' : 'รอ CISD';
-                const labelText = `${prefixWord} ${dirWord} ${watch.level.toFixed(
-                  spec.digits
-                )}`;
+                const labelText = `${prefixWord} ${dirWord}`;
 
                 return (
                   <g key={watch.id}>
@@ -1937,7 +1935,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                       fontWeight="600"
                       fill={lineColor}
                       opacity={watch.isTesting ? 1 : 0.9}
-                      className="font-sans tabular-nums"
+                      className="font-sans"
                     >
                       {labelText}
                     </text>
