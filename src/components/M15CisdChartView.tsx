@@ -1901,15 +1901,20 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 );
               })}
 
-              {/* Active Watching (Untriggered) CISD Lines so trader sees exact live break level */}
+              {/* Active Watching (Untriggered) CISD Lines so trader sees exact pending break level */}
               {activeWatchSegments.map((watch) => {
                 const yLvl = priceToY(watch.level);
                 const xOriginCenter = plotLeft + 6 + watch.visStart * slotW + slotW / 2;
                 const xEndCenter = plotLeft + 6 + watch.visEnd * slotW + slotW / 2;
                 const x1 = xOriginCenter - candleW * 0.4;
-                const x2 = Math.min(plotRight - 4, xEndCenter + slotW * 3.5);
+                const x2 = Math.max(
+                  x1 + 24,
+                  Math.min(plotRight - 145, xEndCenter + slotW * 2.5)
+                );
                 const lineColor = watch.direction === 'SELL' ? '#facc15' : '#22e53b';
-                const labelText = `${watch.direction === 'SELL' ? 'CISD ลง' : 'CISD ขึ้น'} ${watch.level.toFixed(
+                const dirWord = watch.direction === 'SELL' ? 'ลง' : 'ขึ้น';
+                const prefixWord = watch.isTesting ? 'รอปิดแท่ง CISD' : 'รอ CISD';
+                const labelText = `${prefixWord} ${dirWord} ${watch.level.toFixed(
                   spec.digits
                 )}`;
 
@@ -1921,17 +1926,18 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                       x2={x2}
                       y2={yLvl}
                       stroke={lineColor}
-                      strokeWidth={watch.isTesting ? '2.4' : '1.6'}
-                      strokeDasharray="5 4"
-                      opacity={watch.isTesting ? 1 : 0.85}
+                      strokeWidth={watch.isTesting ? '2' : '1.25'}
+                      strokeDasharray="4 4"
+                      opacity={watch.isTesting ? 0.95 : 0.7}
                     />
                     <text
-                      x={x2 + 4}
+                      x={x2 + 6}
                       y={yLvl + 3.5}
-                      fontSize="10.5"
+                      fontSize="11"
                       fontWeight="600"
                       fill={lineColor}
-                      className="font-mono tabular-nums"
+                      opacity={watch.isTesting ? 1 : 0.9}
+                      className="font-sans tabular-nums"
                     >
                       {labelText}
                     </text>
