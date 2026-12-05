@@ -37,7 +37,9 @@ type ActiveSection =
   | 't01'
   | 'h4'
   | 'm30'
+  | 'm15'
   | 'm5'
+  | 'm1'
   | 'mtf'
   | 'mql5'
   | 'android'
@@ -46,11 +48,13 @@ type ActiveSection =
   | 'deploy';
 
 const NAV_ITEMS: Array<{ id: ActiveSection; label: string }> = [
-  { id: 't01', label: 'กราฟ M30 + M5' },
-  { id: 'h4', label: 'กราฟ H4' },
-  { id: 'm30', label: 'เฉพาะ M30' },
-  { id: 'm5', label: 'เฉพาะ M5' },
-  { id: 'mtf', label: 'สถานะ H4/M30/M5' },
+  { id: 't01', label: 'รวม M30·M15·M5·M1' },
+  { id: 'h4', label: 'H4' },
+  { id: 'm30', label: 'M30' },
+  { id: 'm15', label: 'M15' },
+  { id: 'm5', label: 'M5' },
+  { id: 'm1', label: 'M1' },
+  { id: 'mtf', label: 'สถานะ' },
   { id: 'mql5', label: 'โค้ด MQL5' },
   { id: 'android', label: 'ตั้งค่ามือถือ' },
   { id: 'telegram', label: 'Telegram' },
@@ -59,14 +63,16 @@ const NAV_ITEMS: Array<{ id: ActiveSection; label: string }> = [
 ];
 
 const SECTION_DESCRIPTIONS: Record<ActiveSection, string> = {
-  t01: 'หน้าจอรวม 2 กราฟ: ด้านบน M30 CISD · ด้านล่าง M5 CISD',
+  t01: 'หน้าจอรวม 4 กราฟเรียงตามลำดับ: M30 → M15 → M5 → M1 CISD',
   h4: 'กราฟ US100 Timeframe H4 พร้อมโครงสร้างแนว CISD (หน้าแยกสำหรับดูแนวโน้มหลักอย่างเดียว ไม่แจ้งเตือน)',
   m30: 'ตรวจสอบแท่งเทียนระบบ CISD Timeframe M30 พร้อมขีดเส้นและแจ้งเตือนทันที',
+  m15: 'ตรวจสอบแท่งเทียนระบบ CISD Timeframe M15 พร้อมขีดเส้นและโครงสร้างราคา',
   m5: 'ตรวจสอบแท่งเทียนระบบ CISD Timeframe M5 พร้อมขีดเส้นและแจ้งเตือนทันที',
-  mtf: 'สรุปสถานะล่าสุดของ CISD H4, M30 และ M5 ดูง่าย สบายตา',
+  m1: 'ตรวจสอบแท่งเทียนระบบ CISD Timeframe M1 พร้อมขีดเส้นและโครงสร้างราคา',
+  mtf: 'สรุปสถานะล่าสุดของ CISD H4, M30, M15, M5 และ M1 ดูง่าย สบายตา',
   mql5: 'ปรับแต่งเงื่อนไขและดาวน์โหลดโค้ด MQL5 พร้อมใช้งานใน MetaTrader 5',
   android: 'คู่มือตั้งค่า MetaTrader 5 บน Android และดาวน์โหลดไฟล์เสียงแจ้งเตือนความยาว 10 วินาที',
-  telegram: 'เชื่อมต่อบอท Telegram เพื่อรับสัญญาณ CISD M30 และ M5 อัตโนมัติ',
+  telegram: 'เชื่อมต่อบอท Telegram เพื่อรับสัญญาณ CISD (M30, M15, M5, M1) อัตโนมัติ',
   sheets: 'เชื่อมต่อบัญชี Google เพื่อบันทึกประวัติสัญญาณลง Google Sheets',
   deploy: 'ซิงค์โค้ดขึ้น GitHub และดาวน์โหลดแพ็กเกจสำหรับนำไปรันเฝ้ากราฟ 24 ชั่วโมงบน Server',
 };
@@ -109,8 +115,10 @@ export default function App() {
     const tf = params.get('tf')?.toUpperCase();
     if (view === 't01') return 't01';
     if (view === 'h4' || tf === 'H4') return 'h4';
-    if (view === 'm30' || tf === 'M30' || view === 'm15' || tf === 'M15') return 'm30';
-    if (view === 'm5' || tf === 'M5' || view === 'm1' || tf === 'M1') return 'm5';
+    if (view === 'm30' || tf === 'M30') return 'm30';
+    if (view === 'm15' || tf === 'M15') return 'm15';
+    if (view === 'm5' || tf === 'M5') return 'm5';
+    if (view === 'm1' || tf === 'M1') return 'm1';
     if (view === 'mtf') return 'mtf';
     if (view === 'telegram') return 'telegram';
     return 't01';
@@ -433,7 +441,9 @@ export default function App() {
             activeSection !== 't01' &&
             activeSection !== 'h4' &&
             activeSection !== 'm30' &&
+            activeSection !== 'm15' &&
             activeSection !== 'm5' &&
+            activeSection !== 'm1' &&
             activeSection !== 'mtf' && (
               <div className="mb-4 flex items-center justify-between gap-3">
                 <button
@@ -473,15 +483,19 @@ export default function App() {
               <div className="min-w-0 flex-1">
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl text-balance">
                   {activeSection === 't01'
-                    ? `T305 · ${selectedSymbol} (${SYMBOL_SPECS[selectedSymbol].shortLabel}) · M30 CISD + M5 CISD`
+                    ? `T305 · ${selectedSymbol} (${SYMBOL_SPECS[selectedSymbol].shortLabel}) · M30 · M15 · M5 · M1 CISD`
                     : activeSection === 'h4'
                     ? `T305 · ${selectedSymbol} กราฟ H4 (CISD ดูอย่างเดียว ไม่แจ้งเตือน)`
+                    : activeSection === 'm1'
+                    ? `T305 · ${selectedSymbol} CISD Timeframe M1`
                     : activeSection === 'm5'
                     ? `T305 · ${selectedSymbol} CISD Timeframe M5`
+                    : activeSection === 'm15'
+                    ? `T305 · ${selectedSymbol} CISD Timeframe M15`
                     : activeSection === 'm30'
                     ? `T305 · ${selectedSymbol} CISD Timeframe M30`
                     : activeSection === 'mtf'
-                    ? `T305 · ${selectedSymbol} สรุปสถานะ H4, M30 & M5 CISD`
+                    ? `T305 · ${selectedSymbol} สรุปสถานะ H4, M30, M15, M5 & M1 CISD`
                     : activeSection === 'telegram'
                     ? 'เชื่อมต่อ Telegram แจ้งเตือน T305'
                     : `T305 · ${selectedSymbol} CISD Timeframe ${cisdTimeframe}`}
@@ -489,8 +503,12 @@ export default function App() {
                 <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600 dark:text-slate-400">
                   {activeSection === 'h4'
                     ? `กราฟ ${selectedSymbol} Timeframe H4 พร้อมโครงสร้างแนว CISD (หน้าแยกสำหรับดูแนวโน้มหลักอย่างเดียว ไม่แจ้งเตือน)`
+                    : activeSection === 'm1'
+                    ? `กราฟ ${selectedSymbol} Timeframe M1 พร้อมโครงสร้างแนว CISD`
                     : activeSection === 'm5'
                     ? `กราฟ ${selectedSymbol} Timeframe M5 พร้อมโครงสร้างแนว CISD แจ้งเตือนอัตโนมัติเมื่อจบแท่ง`
+                    : activeSection === 'm15'
+                    ? `กราฟ ${selectedSymbol} Timeframe M15 พร้อมโครงสร้างแนว CISD`
                     : activeSection === 'm30'
                     ? `กราฟ ${selectedSymbol} Timeframe M30 พร้อมโครงสร้างแนว CISD แจ้งเตือนอัตโนมัติเมื่อจบแท่ง`
                     : SECTION_DESCRIPTIONS[activeSection]}
@@ -502,31 +520,33 @@ export default function App() {
               (activeSection === 't01' ||
                 activeSection === 'h4' ||
                 activeSection === 'm30' ||
+                activeSection === 'm15' ||
                 activeSection === 'm5' ||
+                activeSection === 'm1' ||
                 activeSection === 'mtf') && (
                 <div className="w-full sm:w-auto">
-                  <div className="grid grid-cols-6 gap-1 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900/90 p-1 sm:inline-flex sm:items-center">
+                  <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900/90 p-1 sm:inline-flex sm:items-center">
                     <button
                       type="button"
                       onClick={() => setActiveSection('t01')}
-                      className={`col-span-2 h-9 rounded-lg px-2.5 sm:px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      className={`col-span-2 sm:col-span-1 h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
                         activeSection === 't01'
                           ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
-                      M30 + M5
+                      รวม 4 กราฟ
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveSection('h4')}
-                      className={`col-span-2 h-9 rounded-lg px-2.5 sm:px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      className={`h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
                         activeSection === 'h4'
                           ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
-                      กราฟ H4
+                      H4
                     </button>
                     <button
                       type="button"
@@ -534,13 +554,27 @@ export default function App() {
                         setCisdTimeframe('M30');
                         setActiveSection('m30');
                       }}
-                      className={`col-span-2 h-9 rounded-lg px-2.5 sm:px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      className={`h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
                         activeSection === 'm30'
                           ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
-                      CISD M30
+                      M30
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCisdTimeframe('M15');
+                        setActiveSection('m15');
+                      }}
+                      className={`h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                        activeSection === 'm15'
+                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      M15
                     </button>
                     <button
                       type="button"
@@ -548,24 +582,38 @@ export default function App() {
                         setCisdTimeframe('M5');
                         setActiveSection('m5');
                       }}
-                      className={`col-span-3 h-9 rounded-lg px-2.5 sm:px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      className={`h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
                         activeSection === 'm5'
                           ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
-                      CISD M5
+                      M5
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCisdTimeframe('M1');
+                        setActiveSection('m1');
+                      }}
+                      className={`h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                        activeSection === 'm1'
+                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      M1
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveSection('mtf')}
-                      className={`col-span-3 h-9 rounded-lg px-2.5 sm:px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      className={`col-span-2 sm:col-span-1 h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
                         activeSection === 'mtf'
                           ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
-                      สถานะ H4/M30/M5
+                      สถานะทุก TF
                     </button>
                   </div>
                 </div>
@@ -575,7 +623,9 @@ export default function App() {
               activeSection === 't01' ||
               activeSection === 'h4' ||
               activeSection === 'm30' ||
+              activeSection === 'm15' ||
               activeSection === 'm5' ||
+              activeSection === 'm1' ||
               activeSection === 'mtf') && (
               <button
                 type="button"
@@ -600,7 +650,9 @@ export default function App() {
           {(activeSection === 't01' ||
             activeSection === 'h4' ||
             activeSection === 'm30' ||
+            activeSection === 'm15' ||
             activeSection === 'm5' ||
+            activeSection === 'm1' ||
             activeSection === 'mtf') && (
             <div className="mb-4 flex items-center justify-between gap-2">
               <div
@@ -670,7 +722,7 @@ export default function App() {
             </div>
           )}
 
-          {/* Active Workspace View */}
+          {/* Active Workspace View: Combined 4-pane order M30 -> M15 -> M5 -> M1 */}
           {activeSection === 't01' && (
             <div className="space-y-0">
               <M15CisdChartView
@@ -689,7 +741,22 @@ export default function App() {
                 splitRole="combined_top"
               />
               <M15CisdChartView
-                key={`cisd-m5-split-bottom-${selectedSymbol}`}
+                key={`cisd-m15-split-middle-${selectedSymbol}`}
+                symbol={selectedSymbol}
+                customPrefix={mql5Config.customPrefix}
+                onSignalDetected={handleSignalDetected}
+                recentSignals={signals}
+                onGoToSheets={() => setActiveSection('sheets')}
+                onGoToTelegram={() => setActiveSection('telegram')}
+                telegramSyncedReady={telegramSyncedReady}
+                isWebMode={isWebMode}
+                timeframe="M15"
+                onOpenStatusWindow={() => setActiveSection('mtf')}
+                disableAlerts={false}
+                splitRole="combined_middle"
+              />
+              <M15CisdChartView
+                key={`cisd-m5-split-middle-${selectedSymbol}`}
                 symbol={selectedSymbol}
                 customPrefix={mql5Config.customPrefix}
                 onSignalDetected={handleSignalDetected}
@@ -699,6 +766,21 @@ export default function App() {
                 telegramSyncedReady={telegramSyncedReady}
                 isWebMode={isWebMode}
                 timeframe="M5"
+                onOpenStatusWindow={() => setActiveSection('mtf')}
+                disableAlerts={false}
+                splitRole="combined_middle"
+              />
+              <M15CisdChartView
+                key={`cisd-m1-split-bottom-${selectedSymbol}`}
+                symbol={selectedSymbol}
+                customPrefix={mql5Config.customPrefix}
+                onSignalDetected={handleSignalDetected}
+                recentSignals={signals}
+                onGoToSheets={() => setActiveSection('sheets')}
+                onGoToTelegram={() => setActiveSection('telegram')}
+                telegramSyncedReady={telegramSyncedReady}
+                isWebMode={isWebMode}
+                timeframe="M1"
                 onOpenStatusWindow={() => setActiveSection('mtf')}
                 disableAlerts={false}
                 splitRole="combined_bottom"
@@ -724,6 +806,23 @@ export default function App() {
             />
           )}
 
+          {activeSection === 'm1' && (
+            <M15CisdChartView
+              key={`cisd-m1-${selectedSymbol}`}
+              symbol={selectedSymbol}
+              customPrefix={mql5Config.customPrefix}
+              onSignalDetected={handleSignalDetected}
+              recentSignals={signals}
+              onGoToSheets={() => setActiveSection('sheets')}
+              onGoToTelegram={() => setActiveSection('telegram')}
+              telegramSyncedReady={telegramSyncedReady}
+              isWebMode={isWebMode}
+              timeframe="M1"
+              onOpenStatusWindow={() => setActiveSection('mtf')}
+              disableAlerts={false}
+            />
+          )}
+
           {activeSection === 'm5' && (
             <M15CisdChartView
               key={`cisd-m5-${selectedSymbol}`}
@@ -736,6 +835,23 @@ export default function App() {
               telegramSyncedReady={telegramSyncedReady}
               isWebMode={isWebMode}
               timeframe="M5"
+              onOpenStatusWindow={() => setActiveSection('mtf')}
+              disableAlerts={false}
+            />
+          )}
+
+          {activeSection === 'm15' && (
+            <M15CisdChartView
+              key={`cisd-m15-${selectedSymbol}`}
+              symbol={selectedSymbol}
+              customPrefix={mql5Config.customPrefix}
+              onSignalDetected={handleSignalDetected}
+              recentSignals={signals}
+              onGoToSheets={() => setActiveSection('sheets')}
+              onGoToTelegram={() => setActiveSection('telegram')}
+              telegramSyncedReady={telegramSyncedReady}
+              isWebMode={isWebMode}
+              timeframe="M15"
               onOpenStatusWindow={() => setActiveSection('mtf')}
               disableAlerts={false}
             />
@@ -766,9 +882,15 @@ export default function App() {
               onSelectTimeframeForChart={(tf) => {
                 if (tf === 'H4') {
                   setActiveSection('h4');
+                } else if (tf === 'M15') {
+                  setCisdTimeframe('M15');
+                  setActiveSection('m15');
                 } else if (tf === 'M5') {
                   setCisdTimeframe('M5');
                   setActiveSection('m5');
+                } else if (tf === 'M1') {
+                  setCisdTimeframe('M1');
+                  setActiveSection('m1');
                 } else {
                   setCisdTimeframe('M30');
                   setActiveSection('m30');
@@ -823,7 +945,7 @@ export default function App() {
                 />
                 T305
               </span>
-              <span>US100 · BTCUSD · XAUUSD · CISD M30 &amp; M5</span>
+              <span>US100 · BTCUSD · XAUUSD · CISD M30 · M15 · M5 · M1</span>
             </div>
           </footer>
         )}

@@ -58,7 +58,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
   const [telegramSenderEnabled, setTelegramSenderEnabled] = useState<boolean>(true);
   const [serverLabel, setServerLabel] = useState<string>('');
   const [syncToMql5, setSyncToMql5] = useState(true);
-  const [cisdTimeframes, setCisdTimeframes] = useState<Array<'M30' | 'M5'>>([
+  const [cisdTimeframes, setCisdTimeframes] = useState<Array<'M30' | 'M15' | 'M5' | 'M1'>>([
     'M30',
     'M5',
   ]);
@@ -120,7 +120,8 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
       }
       if (Array.isArray(data.cisdTimeframes)) {
         const filtered = data.cisdTimeframes.filter(
-          (t: string): t is 'M30' | 'M5' => t === 'M30' || t === 'M5'
+          (t: string): t is 'M30' | 'M15' | 'M5' | 'M1' =>
+            t === 'M30' || t === 'M15' || t === 'M5' || t === 'M1'
         );
         setCisdTimeframes(filtered.length > 0 ? filtered : ['M30', 'M5']);
       }
@@ -156,7 +157,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
         text:
           data.newEventsCount > 0
             ? `ตรวจพบสัญญาณใหม่ ${data.newEventsCount} รายการ และส่งเข้า Telegram แล้ว`
-            : 'สแกนกราฟ CISD M30 และ M5 ล่าสุดแล้ว ระบบกำลังเฝ้ารอปิดแท่งเข้าเงื่อนไขใหม่',
+            : 'สแกนกราฟ CISD (M30, M15, M5, M1) ล่าสุดแล้ว ระบบกำลังเฝ้ารอปิดแท่งเข้าเงื่อนไขใหม่',
       });
     } catch (err: any) {
       setStatusMessage({
@@ -289,7 +290,9 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
           telegramChatId: trimmedChatId,
           telegramMode,
           m30Enabled: cisdTimeframes.includes('M30'),
+          m15Enabled: cisdTimeframes.includes('M15'),
           m5Enabled: cisdTimeframes.includes('M5'),
+          m1Enabled: cisdTimeframes.includes('M1'),
           cisdTimeframes,
           symbols: monitoredSymbols,
         }),
@@ -312,7 +315,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
       setStatusMessage({
         type: data.telegramConfigured ? 'ok' : 'warn',
         text: data.telegramConfigured
-          ? 'บันทึกเรียบร้อย เซิร์ฟเวอร์เริ่มส่งสัญญาณ CISD (M30 & M5) เข้าแชท Telegram อัตโนมัติแล้ว'
+          ? `บันทึกเรียบร้อย เซิร์ฟเวอร์เริ่มส่งสัญญาณ CISD (${cisdTimeframes.join(', ')}) เข้าแชท Telegram อัตโนมัติแล้ว`
           : 'บันทึกแล้ว กรุณาตรวจสอบ Chat ID ตัวเลข (กด "ดึง Chat ID อัตโนมัติ" หากยังไม่ทราบเลข)',
       });
       await loadStatus();
@@ -346,7 +349,9 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
           telegramChatId: trimmedChatId,
           telegramMode,
           m30Enabled: cisdTimeframes.includes('M30'),
+          m15Enabled: cisdTimeframes.includes('M15'),
           m5Enabled: cisdTimeframes.includes('M5'),
+          m1Enabled: cisdTimeframes.includes('M1'),
           cisdTimeframes,
           symbols: monitoredSymbols,
         }),
@@ -382,7 +387,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
       applyMql5SyncIfChecked(botToken, trimmedChatId);
       setStatusMessage({
         type: 'ok',
-        text: 'ส่งข้อความทดสอบเข้า Telegram สำเร็จ พร้อมรับสัญญาณ CISD (M30 & M5) อัตโนมัติแล้ว',
+        text: `ส่งข้อความทดสอบเข้า Telegram สำเร็จ พร้อมรับสัญญาณ CISD (${cisdTimeframes.join(', ')}) อัตโนมัติแล้ว`,
       });
       await loadStatus();
     } catch (err: any) {
@@ -447,7 +452,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
               ตั้งค่าการเชื่อมต่อ Telegram Bot
             </h2>
             <p className="mt-1 text-[13px] text-slate-600 dark:text-slate-400">
-              แจ้งเตือนสัญญาณ CISD เมื่อจบแท่ง Timeframe M30 และ M5 เข้าแชท Telegram อัตโนมัติ
+              แจ้งเตือนสัญญาณ CISD เมื่อจบแท่ง Timeframe ที่เลือก (M30, M15, M5, M1) เข้าแชท Telegram อัตโนมัติ
             </p>
           </div>
           <span
@@ -637,10 +642,10 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
         <div className="space-y-3 border-t border-slate-100 pt-5 dark:border-slate-800">
           <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2 dark:border-slate-800 dark:bg-slate-900/70">
             <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              ไทม์เฟรม CISD ที่เปิดรับการแจ้งเตือน (เลือกได้ทั้ง M30 และ M5)
+              ไทม์เฟรม CISD ที่เปิดรับการแจ้งเตือน (เลือกได้ทั้ง M30, M15, M5 และ M1)
             </span>
             <div className="flex flex-wrap gap-2">
-              {(['M30', 'M5'] as const).map((tf) => {
+              {(['M30', 'M15', 'M5', 'M1'] as const).map((tf) => {
                 const active = cisdTimeframes.includes(tf);
                 return (
                   <button
@@ -656,7 +661,9 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                           m30Enabled: next.includes('M30'),
+                          m15Enabled: next.includes('M15'),
                           m5Enabled: next.includes('M5'),
+                          m1Enabled: next.includes('M1'),
                           cisdTimeframes: next,
                         }),
                       }).catch(() => {});
@@ -673,7 +680,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
               })}
             </div>
             <p className="pt-1 text-xs text-slate-500 dark:text-slate-400">
-              ระบบเฝ้ากราฟ CISD ทั้ง M30 และ M5 แบบอิสระ แจ้งเตือนทันทีที่จบแท่งปิดทะลุแนว CISD
+              ระบบเฝ้ากราฟ CISD ทั้ง M30, M15, M5 และ M1 แบบอิสระ แจ้งเตือนทันทีที่จบแท่งปิดทะลุแนว CISD
             </p>
 
             <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800 space-y-2">
