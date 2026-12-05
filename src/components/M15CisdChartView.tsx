@@ -66,7 +66,7 @@ interface M15CisdChartViewProps {
   onOpenStatusWindow?: () => void;
   disableAlerts?: boolean;
   onGoToM15?: () => void;
-  splitRole?: 'combined_top';
+  splitRole?: 'combined_top' | 'combined_bottom';
   symbol?: TradingSymbol;
 }
 
@@ -185,6 +185,8 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   symbol = 'US100',
 }) => {
   const isCombinedTop = splitRole === 'combined_top';
+  const isCombinedBottom = splitRole === 'combined_bottom';
+  const isCombinedSplit = isCombinedTop || isCombinedBottom;
   const activeTimeframe: CisdTimeframe = controlledTimeframe ?? 'M30';
   const alertsDisabled = Boolean(disableAlerts);
 
@@ -351,18 +353,12 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       const r = await fetch(`/api/monitor/status?symbol=${encodeURIComponent(symbol)}`);
       if (!r.ok) return;
       const data = await r.json();
-      if (typeof (data.m30Enabled ?? data.m15Enabled) === 'boolean') {
-        setServerM15Enabled(Boolean(data.m30Enabled ?? data.m15Enabled));
-      }
-      if (typeof (data.m30StandaloneAlerts ?? data.m15StandaloneAlerts) === 'boolean') {
-        const val = Boolean(data.m30StandaloneAlerts ?? data.m15StandaloneAlerts);
-        setServerM15Standalone(val);
-        serverM15StandaloneRef.current = val;
-      }
-      if (data.t01State) {
-        setT01Bias(data.t01State.activeBias ?? null);
-        setT01WaitingReset(Boolean(data.t01State.waitingReset));
-        setT01RoundCount(Number(data.t01State.roundCount ?? 0));
+      const tfEnabled =
+        activeTimeframe === 'M5'
+          ? data.m5Enabled
+          : (data.m30Enabled ?? data.m15Enabled);
+      if (typeof tfEnabled === 'boolean') {
+        setServerTfEnabled(tfEnabled);
       }
       if (typeof data.subscribersCount === 'number') {
         setServerSubscribersCount(data.subscribersCount);
@@ -370,30 +366,38 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       if (typeof data.lastCheckedAt === 'string') {
         setServerLastCheckedAt(data.lastCheckedAt);
       }
-      const srvDir = data.m30Direction ?? data.m15Direction;
+      const srvDir =
+        activeTimeframe === 'M5'
+          ? data.m5Direction
+          : (data.m30Direction ?? data.m15Direction);
       if (srvDir === 'both' || srvDir === 'buy_only' || srvDir === 'sell_only') {
         setDirectionFilter(srvDir);
       }
     } catch {
       // Ignore transient network errors
     }
-  }, [symbol]);
+  }, [activeTimeframe, symbol]);
 
   const handleToggleServerMonitor = async () => {
-    const nextEnabled = !serverM15Enabled;
+    const nextEnabled = !serverTfEnabled;
     setTogglingServerMonitor(true);
     try {
+      const payload =
+        activeTimeframe === 'M5'
+          ? { m5Enabled: nextEnabled }
+          : { m30Enabled: nextEnabled };
       const res = await fetch('/api/monitor/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          m30Enabled: nextEnabled,
-          cisdTimeframes: ['M30'],
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         const data = await res.json();
-        setServerM15Enabled(Boolean(data.m30Enabled ?? data.m15Enabled));
+        const updated =
+          activeTimeframe === 'M5'
+            ? data.m5Enabled
+            : (data.m30Enabled ?? data.m15Enabled);
+        setServerTfEnabled(Boolean(updated));
         if (typeof data.lastCheckedAt === 'string') {
           setServerLastCheckedAt(data.lastCheckedAt);
         }
@@ -411,16 +415,15 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
     setMobileNotifyHint(null);
     setMobileNotifySuccess(null);
     try {
-      if (!serverM15Enabled) {
+      if (!serverTfEnabled) {
+        const enablePayload =
+          activeTimeframe === 'M5' ? { m5Enabled: true } : { m30Enabled: true };
         await fetch('/api/monitor/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            m30Enabled: true,
-            cisdTimeframes: ['M30'],
-          }),
+          body: JSON.stringify(enablePayload),
         }).catch(() => {});
-        setServerM15Enabled(true);
+        setServerTfEnabled(true);
       }
 
       const sub = await subscribeDeviceToWebPush();
@@ -436,15 +439,15 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
 
       if (!pushedViaServer) {
         await showLocalMobileNotification({
-          title: `เปิดแจ้งเตือน ${symbol} M30 สำเร็จ`,
-          body: `เซิร์ฟเวอร์เฝ้ากราฟ ${symbol} M30 อัตโนมัติพร้อมแจ้งเตือนเข้ามือถือเครื่องนี้แล้ว`,
+          title: `เปิดแจ้งเตือน ${symbol} ${activeTimeframe} สำเร็จ`,
+          body: `เซิร์ฟเวอร์เฝ้ากราฟ ${symbol} ${activeTimeframe} CISD อัตโนมัติพร้อมแจ้งเตือนเข้ามือถือเครื่องนี้แล้ว`,
           tag: `cisd-mobile-ready-${Date.now()}`,
-          url: `/?tf=M30&symbol=${encodeURIComponent(symbol)}`,
+          url: `/?tab=${activeTimeframe.toLowerCase()}&symbol=${encodeURIComponent(symbol)}`,
         });
       }
 
       setMobileNotifySuccess(
-        `เปิดแจ้งเตือนเข้ามือถือและทดสอบส่งข้อความสำเร็จแล้ว พร้อมรับสัญญาณ ${symbol} M30 อัตโนมัติ`
+        `เปิดแจ้งเตือนเข้ามือถือและทดสอบส่งข้อความสำเร็จแล้ว พร้อมรับสัญญาณ ${symbol} ${activeTimeframe} CISD อัตโนมัติ`
       );
       void syncServerMonitorStatus();
     } catch (err: any) {
@@ -455,10 +458,10 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       ) {
         setMobileNotifyReady(true);
         const shown = await showLocalMobileNotification({
-          title: `เปิดแจ้งเตือน ${symbol} M30 สำเร็จ`,
-          body: `เซิร์ฟเวอร์เฝ้ากราฟ ${symbol} M30 อัตโนมัติพร้อมแจ้งเตือนเข้ามือถือเครื่องนี้แล้ว`,
+          title: `เปิดแจ้งเตือน ${symbol} ${activeTimeframe} สำเร็จ`,
+          body: `เซิร์ฟเวอร์เฝ้ากราฟ ${symbol} ${activeTimeframe} CISD อัตโนมัติพร้อมแจ้งเตือนเข้ามือถือเครื่องนี้แล้ว`,
           tag: `cisd-mobile-ready-${Date.now()}`,
-          url: `/?tf=M30&symbol=${encodeURIComponent(symbol)}`,
+          url: `/?tab=${activeTimeframe.toLowerCase()}&symbol=${encodeURIComponent(symbol)}`,
         });
         if (shown) {
           setMobileNotifySuccess('ส่งแจ้งเตือนทดสอบเข้าอุปกรณ์นี้สำเร็จแล้ว');
@@ -497,8 +500,6 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       mode: 'live' | 'sim'
     ) => {
       if (alertsDisabled) return;
-      // In ท่า T01 combined mode (default), live M30 CISD only sets Step 1 bias and waits for M5 Stoch (<20 / >80)
-      if (mode === 'live' && !serverM15StandaloneRef.current) return;
       const symSpec = SYMBOL_SPECS[sym];
       const timeStr = new Date(timestampIso).toLocaleString('th-TH', {
         year: 'numeric',
@@ -806,12 +807,14 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   const handleDirectionChange = async (nextDir: AlertDirection) => {
     setDirectionFilter(nextDir);
     try {
+      const payload =
+        activeTimeframe === 'M5'
+          ? { m5Direction: nextDir }
+          : { m30Direction: nextDir };
       await fetch('/api/monitor/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          m30Direction: nextDir,
-        }),
+        body: JSON.stringify(payload),
       });
     } catch {
       // Non-blocking sync
@@ -1084,7 +1087,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
 
   // Geometry matching MT5 Black Terminal Layout (single clean candlestick pane)
   const svgW = 860;
-  const priceH = isCombinedTop ? 310 : 420;
+  const priceH = isCombinedSplit ? 310 : 420;
   const xAxisY = priceH;
   const totalH = xAxisY + 26;
 
@@ -1148,10 +1151,14 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   const priceTickRatios = [0.06, 0.21, 0.36, 0.51, 0.66, 0.81, 0.94];
 
   return (
-    <section className={isCombinedTop ? 'space-y-3' : 'space-y-6'}>
-      {/* Compact Visual Brand Card (Studio/Preview mode only; hidden on deployed live web) */}
-      {!isWebMode && (
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] text-slate-900 dark:text-slate-100 shadow-xs">
+    <section
+      className={
+        isCombinedTop ? 'space-y-0' : isCombinedBottom ? 'space-y-4' : 'space-y-6'
+      }
+    >
+      {/* Compact Visual Brand Card (Studio/Preview mode only; hidden on deployed live web and bottom split pane) */}
+      {!isWebMode && !isCombinedBottom && (
+        <div className="mb-4 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] text-slate-900 dark:text-slate-100 shadow-xs">
           <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
             <div className="flex items-center gap-3.5">
               <img
@@ -1183,22 +1190,22 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                   {alertsDisabled
                     ? `อัปเดตกราฟ ${symbol} ${activeTimeframe} แบบ Real-Time ทุก 2 วินาที (ปิดการแจ้งเตือนเฉพาะหน้านี้)`
-                    : `สแกน ${symbol} M30 + M5 ทุก 2 วินาที · ส่งแจ้งเตือน Telegram (8217822307) & มือถือ`}
+                    : `สแกน ${symbol} ${isCombinedTop ? 'M30 & M5 CISD' : `${activeTimeframe} CISD`} ทุก 2 วินาที · ส่งแจ้งเตือน Telegram (8217822307) & มือถือ`}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 font-mono tabular-nums">
               <span className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5">
-                {spec.brokerLabel} · {activeTimeframe}
+                {spec.brokerLabel} · {isCombinedTop ? 'M30 + M5' : activeTimeframe}
               </span>
             </div>
           </div>
         </div>
       )}
 
-      {/* Control Toolbar (Studio/sim mode only; hidden on live web) */}
-      {!isWebMode && (
-      <div className="flex flex-col gap-3.5 rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+      {/* Control Toolbar (Studio/sim mode only; hidden on live web & hidden on combined_bottom above-chart slot so M30 & M5 panes sit flush) */}
+      {!isWebMode && !isCombinedBottom && (
+      <div className={`${isCombinedTop ? 'mb-4 ' : ''}flex flex-col gap-3.5 rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between`}>
         <div className="flex flex-wrap items-center gap-3.5">
           {/* Live vs Sim Switch */}
           <div className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-1">
@@ -1249,7 +1256,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-950/50 px-3 text-xs font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap shrink-0 transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/60"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              สถานะ H4/M30
+              สถานะ H4/M30/M5
             </button>
           )}
         </div>
@@ -1536,6 +1543,8 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         className={
           isCombinedTop
             ? 'flex flex-col rounded-t-2xl rounded-b-none border border-neutral-800 border-b-2 border-b-neutral-700 bg-[#05080f] p-3 sm:p-4 text-neutral-200 shadow-sm'
+            : isCombinedBottom
+            ? 'flex flex-col rounded-t-none rounded-b-2xl border border-t-0 border-neutral-800 bg-[#05080f] p-3 sm:p-4 text-neutral-200 shadow-sm'
             : 'flex flex-col rounded-xl border border-neutral-800 bg-black p-3 sm:p-4 text-neutral-200 shadow-sm'
         }
       >
@@ -1641,7 +1650,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 y={0}
                 width={svgW}
                 height={totalH}
-                fill={isCombinedTop ? '#05080f' : '#000000'}
+                fill={isCombinedSplit ? '#05080f' : '#000000'}
               />
 
               {!isWebMode && (
@@ -1967,7 +1976,74 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
           </div>
       </div>
 
-      {/* Server Auto-Monitor M30 + One-Tap Mobile Push Card (Studio/sim mode only; hidden on live web) */}
+      {/* Compact M5 Controls strip when rendered as combined_bottom in Studio mode */}
+      {!isWebMode && isCombinedBottom && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] px-4 py-3 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-slate-900 dark:text-slate-100">
+              ควบคุมกราฟ {symbol} {activeTimeframe} (CISD)
+            </span>
+            <div className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5">
+              <button
+                type="button"
+                onClick={() => handleChangeFeedMode('live')}
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  feedMode === 'live'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                กราฟจริง {activeTimeframe}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeFeedMode('sim')}
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  feedMode === 'sim'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                จำลอง {activeTimeframe}
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={`ทิศทางแจ้งเตือน ${activeTimeframe} CISD`}
+              value={directionFilter}
+              onChange={(e) => void handleDirectionChange(e.target.value as AlertDirection)}
+              className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+            >
+              <option value="both">M5: ทั้งขาขึ้น &amp; ขาลง</option>
+              <option value="sell_only">M5: เฉพาะ SELL</option>
+              <option value="buy_only">M5: เฉพาะ BUY</option>
+            </select>
+            {feedMode === 'sim' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => advanceBar('BUY')}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 font-medium text-white hover:bg-emerald-700"
+                >
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                  ปิดเหนือ CISD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => advanceBar('SELL')}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-500 px-2.5 font-medium text-slate-950 hover:bg-amber-400"
+                >
+                  <ArrowDownRight className="h-3.5 w-3.5" />
+                  ปิดต่ำกว่า CISD
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Server Auto-Monitor + One-Tap Mobile Push Card (Studio/sim mode only; hidden on live web) */}
       {!isWebMode && !isCombinedTop && (alertsDisabled ? (
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
@@ -1977,7 +2053,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 หน้ากราฟ {symbol} {activeTimeframe} (ดูกราฟและแนว CISD อย่างเดียว · ไม่ส่งแจ้งเตือน)
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                หน้านี้ปิดเสียงเตือน, Telegram และ Push Notification ทั้งหมด — ระบบเฝ้ากราฟแจ้งเตือนอัตโนมัติยังทำงานปกติที่ Timeframe M30
+                หน้านี้ปิดเสียงเตือน, Telegram และ Push Notification ทั้งหมด — ระบบเฝ้ากราฟแจ้งเตือนอัตโนมัติยังทำงานปกติที่ Timeframe M30 และ M5
               </p>
             </div>
           </div>
@@ -1997,11 +2073,11 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
             <div className="flex items-center gap-2.5 min-w-0">
               <span
                 className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                  serverM15Enabled ? 'bg-emerald-500 animate-pulse' : 'bg-emerald-500/50'
+                  serverTfEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-emerald-500/50'
                 }`}
               />
               <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                เซิร์ฟเวอร์เฝ้ากราฟ {symbol} M30 (Step 1 ท่า T01)
+                เซิร์ฟเวอร์เฝ้ากราฟ {symbol} {activeTimeframe} (CISD อัตโนมัติ)
               </span>
             </div>
 
@@ -2009,47 +2085,25 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
               type="button"
               disabled={togglingServerMonitor}
               onClick={() => void handleToggleServerMonitor()}
-              title="แตะเพื่อสลับเปิด/พักชั่วคราว การเฝ้ากราฟ M30 บนเซิร์ฟเวอร์"
+              title={`แตะเพื่อสลับเปิด/พักชั่วคราว การเฝ้ากราฟ ${activeTimeframe} CISD บนเซิร์ฟเวอร์`}
               className={`shrink-0 text-xs font-medium transition-colors disabled:opacity-50 ${
-                serverM15Enabled
+                serverTfEnabled
                   ? 'text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
               {togglingServerMonitor
                 ? 'กำลังสลับ...'
-                : serverM15Enabled
+                : serverTfEnabled
                 ? 'กำลังทำงาน'
                 : 'พักชั่วคราว'}
             </button>
           </div>
 
           <div className="rounded-xl bg-[#0d1629] dark:bg-[#080d1a] dark:border dark:border-slate-800 px-3.5 py-3 text-xs leading-relaxed text-slate-200">
-            {serverM15Standalone ? (
-              'เปิดแจ้งเตือน M30 CISD ทันทีเมื่อจบแท่ง + ส่งต่อให้ M5 Stoch ท่า T01'
-            ) : t01Bias === 'BUY' ? (
-              t01WaitingReset ? (
-                `Step 1 M30 CISD ขาขึ้น พร้อมแล้ว · แจ้งเตือน M5 < 20 รอบ ${t01RoundCount} แล้ว (รอ M5 > 80 รีเซ็ตรอบ ${
-                  t01RoundCount + 1
-                })`
-              ) : (
-                `Step 1 M30 CISD ขาขึ้น พร้อมแล้ว → กำลังรอ M5 Stoch(15,3,3) ปิด < 20 ที่แท็บ M5${
-                  t01RoundCount > 0 ? ` (รอบ ${t01RoundCount + 1})` : ''
-                }`
-              )
-            ) : t01Bias === 'SELL' ? (
-              t01WaitingReset ? (
-                `Step 1 M30 CISD ขาลง พร้อมแล้ว · แจ้งเตือน M5 > 80 รอบ ${t01RoundCount} แล้ว (รอ M5 < 20 รีเซ็ตรอบ ${
-                  t01RoundCount + 1
-                })`
-              ) : (
-                `Step 1 M30 CISD ขาลง พร้อมแล้ว → กำลังรอ M5 Stoch(15,3,3) ปิด > 80 ที่แท็บ M5${
-                  t01RoundCount > 0 ? ` (รอบ ${t01RoundCount + 1})` : ''
-                }`
-              )
-            ) : (
-              'โหมด ท่า T01: M30 CISD ทำหน้าที่ Step 1 (ยังไม่เตือนเดี่ยว — จะแจ้งเตือนเมื่อ M5 Stoch เข้าโซน 20/80 ตามฝั่ง M30)'
-            )}
+            {isCombinedBottom
+              ? 'เปิดเฝ้าระวัง CISD ทั้ง M30 และ M5 อิสระต่อกัน: เมื่อแท่ง M30 หรือ M5 ปิดทะลุแนว CISD ระบบจะแจ้งเตือนเข้ามือถือและ Telegram ทันที'
+              : `ระบบเฝ้ากราฟ ${activeTimeframe} CISD ทุก 2 วินาที: เมื่อแท่ง ${activeTimeframe} ปิดเหนือแนว CISD ขาขึ้น (BUY) หรือปิดต่ำกว่าแนว CISD ขาลง (SELL) จะแจ้งเตือนทันที`}
           </div>
 
           <button

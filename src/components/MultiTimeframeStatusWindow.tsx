@@ -14,7 +14,7 @@ import { type CisdTimeframe, type LastCisdSignalInfo } from '../lib/cisdDetector
 import { generateInitialCisdSeries } from '../lib/m15CisdSimulator';
 import t305LogoImg from '../assets/images/t305_brand_logo_1796206197205.jpg';
 
-export type StatusChartTimeframe = 'H4' | 'M30';
+export type StatusChartTimeframe = 'H4' | 'M30' | 'M5';
 
 export interface TimeframeStatusItem {
   timeframe: StatusChartTimeframe;
@@ -38,7 +38,7 @@ interface MultiTimeframeStatusWindowProps {
   isWebMode?: boolean;
 }
 
-const STATUS_TIMEFRAMES: StatusChartTimeframe[] = ['H4', 'M30'];
+const STATUS_TIMEFRAMES: StatusChartTimeframe[] = ['H4', 'M30', 'M5'];
 
 export const MultiTimeframeStatusWindow: React.FC<
   MultiTimeframeStatusWindowProps
@@ -91,7 +91,7 @@ export const MultiTimeframeStatusWindow: React.FC<
       );
 
       if (!cisdRes.ok) {
-        throw new Error('ดึงสถานะ H4 / M30 ไม่สำเร็จ');
+        throw new Error('ดึงสถานะ H4 / M30 / M5 ไม่สำเร็จ');
       }
 
       const cisdData = (await cisdRes.json()) as {
@@ -133,7 +133,7 @@ export const MultiTimeframeStatusWindow: React.FC<
       }
 
       if (nextItems.length === 0) {
-        throw new Error('ดึงสถานะ H4 / M30 ไม่สำเร็จ');
+        throw new Error('ดึงสถานะ H4 / M30 / M5 ไม่สำเร็จ');
       }
 
       setItems(nextItems);
@@ -187,13 +187,13 @@ export const MultiTimeframeStatusWindow: React.FC<
     let overallTone: 'up' | 'down' | 'mixed' = 'mixed';
     if (items.length > 0) {
       if (upCount === items.length) {
-        overallLabel = 'H4 & M30 CISD ขาขึ้นสอดคล้องกัน';
+        overallLabel = 'H4, M30 & M5 CISD ขาขึ้นสอดคล้องกัน';
         overallTone = 'up';
       } else if (downCount === items.length) {
-        overallLabel = 'H4 & M30 CISD ขาลงสอดคล้องกัน';
+        overallLabel = 'H4, M30 & M5 CISD ขาลงสอดคล้องกัน';
         overallTone = 'down';
       } else if (upCount > 0 && downCount > 0) {
-        overallLabel = 'H4 และ M30 คนละฝั่ง';
+        overallLabel = 'ทิศทางแต่ละ Timeframe ต่างกัน';
         overallTone = 'mixed';
       } else if (upCount > 0) {
         overallLabel = 'มีสัญญาณฝั่งขึ้น';
@@ -247,14 +247,14 @@ export const MultiTimeframeStatusWindow: React.FC<
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100 sm:text-lg">
-                    T305 · สรุปสถานะ CISD (H4 &amp; M30) · {symbol}
+                    T305 · สรุปสถานะ CISD (H4, M30 &amp; M5) · {symbol}
                   </h2>
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-300">
                     {spec.brokerLabel}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  เปรียบเทียบโครงสร้าง CISD Timeframe H4 (ดูแนวโน้มหลัก ไม่แจ้งเตือน) กับ M30 (แจ้งเตือน + Step 1 ท่า T01)
+                  เปรียบเทียบโครงสร้าง CISD Timeframe H4 (ดูแนวโน้มหลัก ไม่แจ้งเตือน) กับ M30 และ M5 (แจ้งเตือนอัตโนมัติเมื่อจบแท่ง)
                 </p>
               </div>
             </div>
@@ -334,7 +334,7 @@ export const MultiTimeframeStatusWindow: React.FC<
             </span>
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
-                ภาพรวมระบบ (H4 · M30 CISD)
+                ภาพรวมระบบ (H4 · M30 · M5 CISD)
               </p>
               <p
                 className={`mt-0.5 text-base font-semibold sm:text-lg ${
@@ -359,8 +359,8 @@ export const MultiTimeframeStatusWindow: React.FC<
           </div>
         </div>
 
-        {/* 2 Cards: H4 CISD (No Alert) & M15 CISD (Alert + Step 1 T01) */}
-        <div className="grid grid-cols-1 gap-4 p-4 sm:p-6 md:grid-cols-2">
+        {/* 3 Cards: H4 CISD (No Alert), M30 CISD & M5 CISD (Alert) */}
+        <div className="grid grid-cols-1 gap-4 p-4 sm:p-6 md:grid-cols-3">
           {STATUS_TIMEFRAMES.map((tf) => {
             const item = items.find((i) => i.timeframe === tf);
             const isH4 = tf === 'H4';
@@ -400,7 +400,7 @@ export const MultiTimeframeStatusWindow: React.FC<
                         {tf}
                       </span>
                       <span className="rounded-lg bg-slate-200/60 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300 sm:text-sm">
-                        {isH4 ? 'CISD (4 ชั่วโมง)' : 'CISD (30 นาที)'}
+                        {isH4 ? 'CISD (4 ชั่วโมง)' : tf === 'M30' ? 'CISD (30 นาที)' : 'CISD (5 นาที)'}
                       </span>
                     </div>
 
@@ -414,7 +414,7 @@ export const MultiTimeframeStatusWindow: React.FC<
                         ) : (
                           <>
                             <Bell className="h-4 w-4 text-amber-600/90 dark:text-amber-400" />
-                            <span>แจ้งเตือน + Step 1 กำหนดทิศทางให้ M5</span>
+                            <span>แจ้งเตือน {tf} CISD เมื่อจบแท่ง</span>
                           </>
                         )}
                       </div>
@@ -523,8 +523,9 @@ export const MultiTimeframeStatusWindow: React.FC<
 
         {!isWebMode && (
           <div className="border-t border-slate-200/70 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-900/60 px-5 py-3.5 text-center text-sm text-slate-600 dark:text-slate-400 sm:px-6 sm:text-left">
-            แตะที่การ์ด <span className="font-semibold text-slate-700 dark:text-slate-200">H4</span> หรือ{' '}
-            <span className="font-semibold text-slate-700 dark:text-slate-200">M30</span> เพื่อเปิดดูกราฟแบบละเอียดได้ทันที
+            แตะที่การ์ด <span className="font-semibold text-slate-700 dark:text-slate-200">H4</span>,{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">M30</span> หรือ{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">M5</span> เพื่อเปิดดูกราฟแบบละเอียดได้ทันที
           </div>
         )}
       </div>
