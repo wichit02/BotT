@@ -160,14 +160,12 @@ export interface MobileSignalDispatchResult {
 export async function dispatchMobileSignalNotification(params: {
   symbol: string;
   timeframe: string;
-  strategy: 'AO' | 'CISD' | 'STOCH';
+  strategy: 'AO' | 'CISD';
   signal: 'BUY' | 'SELL';
   aoPrev: number;
   aoCurr: number;
   price: number;
   cisdLevel?: number | null;
-  stochK?: number | null;
-  t01Round?: number | null;
   mode: 'live' | 'sim';
   timestampIso: string;
   prefix?: string;
@@ -226,26 +224,14 @@ export async function dispatchMobileSignalNotification(params: {
     let body = '';
     let url = '/';
 
-    if (params.strategy === 'STOCH') {
-      const stochText =
-        typeof params.stochK === 'number' && Number.isFinite(params.stochK)
-          ? params.stochK.toFixed(2)
-          : '-';
-      title = `${modePrefix}${params.signal === 'SELL' ? '🔴 Stoch ปิด 80' : '🟢 Stoch ปิด 20'} · ${params.symbol}`;
-      body = `${params.symbol} ${
-        params.signal === 'BUY'
-          ? 'M30 CISD ขึ้น + M5 Stoch < 20'
-          : 'M30 CISD ลง + M5 Stoch > 80'
-      } (${stochText}) | ปิด ${params.price.toFixed(2)}`;
-      url = `/?tab=m5&symbol=${encodeURIComponent(params.symbol)}`;
-    } else if (params.strategy === 'CISD') {
+    if (params.strategy === 'CISD') {
       title = `${modePrefix}CISD ${params.timeframe} ${params.signal}: ${params.symbol}`;
       body = `${params.symbol} ${params.timeframe} ${
         params.signal === 'SELL' ? 'ปิดต่ำกว่าระดับ CISD' : 'ปิดเหนือระดับ CISD'
       } | ปิด ${params.price.toFixed(2)}${
         params.cisdLevel != null ? ` (CISD ${params.cisdLevel.toFixed(2)})` : ''
       }`;
-      url = `/?tf=${params.timeframe}&symbol=${encodeURIComponent(params.symbol)}`;
+      url = `/?tab=${params.timeframe.toLowerCase()}&symbol=${encodeURIComponent(params.symbol)}`;
     } else {
       title = `${modePrefix}AO ${params.timeframe} ${params.signal}: ${params.symbol}`;
       body = `${params.symbol} ${params.timeframe} ${
@@ -255,9 +241,7 @@ export async function dispatchMobileSignalNotification(params: {
     }
 
     const canonicalTag =
-      params.mode === 'live' && params.strategy === 'STOCH'
-        ? `t01-${params.symbol}-${params.timestampIso}-${params.signal}`
-        : params.mode === 'live' && params.strategy === 'CISD'
+      params.mode === 'live' && params.strategy === 'CISD'
         ? `cisd-${params.timeframe}-${params.symbol}-${params.timestampIso}-${params.signal}`
         : `${params.mode}-${params.strategy}-${params.timeframe}-${params.symbol}-${params.timestampIso}-${params.signal}`;
 

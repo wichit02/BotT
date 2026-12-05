@@ -29,13 +29,10 @@ interface MonitorEventItem {
   timestamp: string;
   symbol: string;
   timeframe?: string;
-  strategy?: 'AO' | 'CISD' | 'STOCH';
+  strategy?: 'AO' | 'CISD';
   signal: 'BUY' | 'SELL';
   price: number;
   cisdLevel?: number | null;
-  stochK?: number | null;
-  stochSide?: 'OVER_80' | 'UNDER_20' | null;
-  t01Round?: number | null;
   deliveredWebPushCount: number;
   deliveredToTelegram?: boolean;
   telegramError?: string;
@@ -61,14 +58,13 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
   const [telegramSenderEnabled, setTelegramSenderEnabled] = useState<boolean>(true);
   const [serverLabel, setServerLabel] = useState<string>('');
   const [syncToMql5, setSyncToMql5] = useState(true);
-  const [cisdTimeframes, setCisdTimeframes] = useState<Array<'M30'>>([
+  const [cisdTimeframes, setCisdTimeframes] = useState<Array<'M30' | 'M5'>>([
     'M30',
+    'M5',
   ]);
   const [monitoredSymbols, setMonitoredSymbols] = useState<TradingSymbol[]>([
     ...ALL_TRADING_SYMBOLS,
   ]);
-  const [stochM5Enabled, setStochM5Enabled] = useState<boolean>(true);
-  const [m30StandaloneAlerts, setM30StandaloneAlerts] = useState<boolean>(true);
 
   const [hasSavedToken, setHasSavedToken] = useState(false);
   const [savedTokenMasked, setSavedTokenMasked] = useState('');
@@ -123,8 +119,10 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
         setLastCheckedAt(data.lastCheckedAt);
       }
       if (Array.isArray(data.cisdTimeframes)) {
-        const filtered = data.cisdTimeframes.filter((t: string): t is 'M30' => t === 'M30');
-        setCisdTimeframes(filtered.length > 0 ? filtered : ['M30']);
+        const filtered = data.cisdTimeframes.filter(
+          (t: string): t is 'M30' | 'M5' => t === 'M30' || t === 'M5'
+        );
+        setCisdTimeframes(filtered.length > 0 ? filtered : ['M30', 'M5']);
       }
       if (Array.isArray(data.symbols)) {
         const validSyms = data.symbols
@@ -135,12 +133,6 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
         if (validSyms.length > 0) {
           setMonitoredSymbols(validSyms);
         }
-      }
-      if (typeof (data.stochM5Enabled ?? data.stochM1Enabled) === 'boolean') {
-        setStochM5Enabled(Boolean(data.stochM5Enabled ?? data.stochM1Enabled));
-      }
-      if (typeof (data.m30StandaloneAlerts ?? data.m15StandaloneAlerts) === 'boolean') {
-        setM30StandaloneAlerts(Boolean(data.m30StandaloneAlerts ?? data.m15StandaloneAlerts));
       }
       if (Array.isArray(data.events)) {
         setEvents(data.events);
@@ -164,7 +156,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
         text:
           data.newEventsCount > 0
             ? `ตรวจพบสัญญาณใหม่ ${data.newEventsCount} รายการ และส่งเข้า Telegram แล้ว`
-            : 'สแกนกราฟ M30 CISD และ M5 Stoch ล่าสุดแล้ว ระบบกำลังเฝ้ารอปิดแท่งเข้าเงื่อนไขใหม่',
+            : 'สแกนกราฟ CISD M30 และ M5 ล่าสุดแล้ว ระบบกำลังเฝ้ารอปิดแท่งเข้าเงื่อนไขใหม่',
       });
     } catch (err: any) {
       setStatusMessage({
@@ -296,11 +288,10 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
           telegramBotToken: botToken.trim(),
           telegramChatId: trimmedChatId,
           telegramMode,
-          m30Enabled: cisdTimeframes.length > 0,
-          m30StandaloneAlerts,
+          m30Enabled: cisdTimeframes.includes('M30'),
+          m5Enabled: cisdTimeframes.includes('M5'),
           cisdTimeframes,
           symbols: monitoredSymbols,
-          stochM5Enabled,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -321,7 +312,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
       setStatusMessage({
         type: data.telegramConfigured ? 'ok' : 'warn',
         text: data.telegramConfigured
-          ? 'บันทึกเรียบร้อย เซิร์ฟเวอร์เริ่มส่งสัญญาณ CISD (M30) และ Stoch (M5) เข้าแชท Telegram อัตโนมัติแล้ว'
+          ? 'บันทึกเรียบร้อย เซิร์ฟเวอร์เริ่มส่งสัญญาณ CISD (M30 & M5) เข้าแชท Telegram อัตโนมัติแล้ว'
           : 'บันทึกแล้ว กรุณาตรวจสอบ Chat ID ตัวเลข (กด "ดึง Chat ID อัตโนมัติ" หากยังไม่ทราบเลข)',
       });
       await loadStatus();
@@ -354,11 +345,10 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
           telegramBotToken: botToken.trim(),
           telegramChatId: trimmedChatId,
           telegramMode,
-          m30Enabled: cisdTimeframes.length > 0,
-          m30StandaloneAlerts,
+          m30Enabled: cisdTimeframes.includes('M30'),
+          m5Enabled: cisdTimeframes.includes('M5'),
           cisdTimeframes,
           symbols: monitoredSymbols,
-          stochM5Enabled,
         }),
       });
 
@@ -392,7 +382,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
       applyMql5SyncIfChecked(botToken, trimmedChatId);
       setStatusMessage({
         type: 'ok',
-        text: 'ส่งข้อความทดสอบเข้า Telegram สำเร็จ พร้อมรับสัญญาณ CISD (M30) และ Stoch (M5) อัตโนมัติแล้ว',
+        text: 'ส่งข้อความทดสอบเข้า Telegram สำเร็จ พร้อมรับสัญญาณ CISD (M30 & M5) อัตโนมัติแล้ว',
       });
       await loadStatus();
     } catch (err: any) {
@@ -457,7 +447,7 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
               ตั้งค่าการเชื่อมต่อ Telegram Bot
             </h2>
             <p className="mt-1 text-[13px] text-slate-600 dark:text-slate-400">
-              แจ้งเตือน ท่า T01 (Step 1 M30 CISD → Step 2 M5 Stoch ปิด &lt; 20 / &gt; 80 พร้อมรีเซ็ตรอบ 2) เข้าแชท Telegram อัตโนมัติ
+              แจ้งเตือนสัญญาณ CISD เมื่อจบแท่ง Timeframe M30 และ M5 เข้าแชท Telegram อัตโนมัติ
             </p>
           </div>
           <span
@@ -647,10 +637,10 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
         <div className="space-y-3 border-t border-slate-100 pt-5 dark:border-slate-800">
           <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2 dark:border-slate-800 dark:bg-slate-900/70">
             <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              ระบบสัญญาณที่เปิดรับการแจ้งเตือน (CISD M30 &amp; Stoch M5)
+              ไทม์เฟรม CISD ที่เปิดรับการแจ้งเตือน (เลือกได้ทั้ง M30 และ M5)
             </span>
             <div className="flex flex-wrap gap-2">
-              {(['M30'] as const).map((tf) => {
+              {(['M30', 'M5'] as const).map((tf) => {
                 const active = cisdTimeframes.includes(tf);
                 return (
                   <button
@@ -665,7 +655,8 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                          m30Enabled: next.length > 0,
+                          m30Enabled: next.includes('M30'),
+                          m5Enabled: next.includes('M5'),
                           cisdTimeframes: next,
                         }),
                       }).catch(() => {});
@@ -680,47 +671,10 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
                   </button>
                 );
               })}
-
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !stochM5Enabled;
-                  setStochM5Enabled(next);
-                  void fetch('/api/monitor/config', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ stochM5Enabled: next }),
-                  }).catch(() => {});
-                }}
-                className={`h-8 rounded-md px-3 font-mono text-xs font-semibold transition-colors ${
-                  stochM5Enabled
-                    ? 'bg-slate-900 text-white dark:bg-blue-600'
-                    : 'border border-slate-200 bg-white text-slate-500 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                Stoch(15,3,3) M5 (ท่า T01)
-              </button>
             </div>
-
-            <label className="flex items-start gap-2 pt-1.5 text-xs text-slate-600 cursor-pointer dark:text-slate-400">
-              <input
-                type="checkbox"
-                checked={m30StandaloneAlerts}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setM30StandaloneAlerts(next);
-                  void fetch('/api/monitor/config', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ m30StandaloneAlerts: next }),
-                  }).catch(() => {});
-                }}
-                className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-600 dark:border-slate-600 dark:bg-slate-900"
-              />
-              <span>
-                แจ้งเตือนตอน M30 CISD จบแท่งด้วย (เปิดใช้งาน — แจ้งเตือนทั้งจังหวะ M30 CISD จบแท่ง และเมื่อ M5 Stoch เข้าโซน 20/80 ตามท่า T01)
-              </span>
-            </label>
+            <p className="pt-1 text-xs text-slate-500 dark:text-slate-400">
+              ระบบเฝ้ากราฟ CISD ทั้ง M30 และ M5 แบบอิสระ แจ้งเตือนทันทีที่จบแท่งปิดทะลุแนว CISD
+            </p>
 
             <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800 space-y-2">
               <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -904,25 +858,14 @@ export const TelegramConfig: React.FC<TelegramConfigProps> = ({
                             : 'text-rose-700 dark:text-rose-400'
                         }`}
                       >
-                        {ev.strategy === 'STOCH'
-                          ? `T01 ${ev.signal}${
-                              ev.t01Round && ev.t01Round > 0 ? ` R${ev.t01Round}` : ''
-                            }`
-                          : ev.signal}
+                        {ev.signal}
                       </span>
                       <span className="font-medium text-slate-900 dark:text-slate-100">{ev.symbol}</span>
                       <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                        {ev.strategy === 'STOCH'
-                          ? `M30 CISD + M5 ${ev.signal === 'BUY' ? '<20' : '>80'}`
-                          : `${ev.strategy || 'CISD'} ${ev.timeframe || 'M30'}`}
+                        {`${ev.strategy || 'CISD'} ${ev.timeframe || 'M30'}`}
                       </span>
                       <span className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
                         {ev.price}
-                        {ev.strategy === 'STOCH' &&
-                        typeof ev.stochK === 'number' &&
-                        Number.isFinite(ev.stochK)
-                          ? ` (${ev.stochK.toFixed(2)})`
-                          : ''}
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{ev.timestamp}</p>
