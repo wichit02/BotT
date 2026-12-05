@@ -6,56 +6,7 @@
     "XAUUSD"
   ],
   "direction": "both",
-  "totalCapturedSignals": 4,
-  "latestSignalAt": "2/12/2569 18:15:01",
-  "events": [
-    {
-      "id": "M5-T01-BTCUSD-2026-12-02T11:10:00.000Z-SELL-R1",
-      "timestamp": "2/12/2569 18:15:01",
-      "symbol": "BTCUSD",
-      "signal": "SELL",
-      "aoPrev": 0,
-      "aoCurr": 0,
-      "price": 59720.35,
-      "deliveredToTelegram": false,
-      "deliveredToNtfy": false,
-      "deliveredWebPushCount": 0
-    },
-    {
-      "id": "M30-CISD-BTCUSD-2026-12-02T09:00:00.000Z-SELL",
-      "timestamp": "2/12/2569 16:59:48",
-      "symbol": "BTCUSD",
-      "signal": "SELL",
-      "aoPrev": 0,
-      "aoCurr": 0,
-      "price": 59773.23,
-      "deliveredToTelegram": false,
-      "deliveredToNtfy": false,
-      "deliveredWebPushCount": 0
-    },
-    {
-      "id": "M15-CISD-BTCUSD-2026-12-02T09:30:00.000Z-SELL",
-      "timestamp": "2/12/2569 16:46:17",
-      "symbol": "BTCUSD",
-      "signal": "SELL",
-      "aoPrev": 0,
-      "aoCurr": 0,
-      "price": 59635.98,
-      "deliveredToTelegram": false,
-      "deliveredToNtfy": false,
-      "deliveredWebPushCount": 0
-    },
-    {
-      "id": "M15-CISD-US100-2026-12-02T09:15:00.000Z-SELL",
-      "timestamp": "2/12/2569 16:46:17",
-      "symbol": "US100",
-      "signal": "SELL",
-      "aoPrev": 0,
-      "aoCurr": 0,
-      "price": 27235.5,
-      "deliveredToTelegram": false,
-      "deliveredToNtfy": false,
-      "deliveredWebPushCount": 0
-    }
-  ]
+  "totalCapturedSignals": 0,
+  "latestSignalAt": null,
+  "events": []
 }
