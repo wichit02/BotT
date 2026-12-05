@@ -1753,16 +1753,16 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                     ? `${activeTimeframe} ขาขึ้น`
                     : `${activeTimeframe} ขาลง`
                 }
-                className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-tight ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-extrabold tracking-tight shadow-sm ${
                   currentLegDirection === 'BUY'
-                    ? 'border-[#22e53b]/40 bg-[#22e53b]/15 text-[#22e53b]'
-                    : 'border-[#facc15]/40 bg-[#facc15]/15 text-[#facc15]'
+                    ? 'bg-[#22e53b] text-neutral-950 ring-1 ring-[#4ade80]'
+                    : 'bg-[#facc15] text-neutral-950 ring-1 ring-[#fde047]'
                 }`}
               >
                 {currentLegDirection === 'BUY' ? (
-                  <ArrowUp className="h-3.5 w-3.5 stroke-[2.75]" />
+                  <ArrowUp className="h-5 w-5 sm:h-6 sm:w-6 stroke-[3.25]" />
                 ) : (
-                  <ArrowDown className="h-3.5 w-3.5 stroke-[2.75]" />
+                  <ArrowDown className="h-5 w-5 sm:h-6 sm:w-6 stroke-[3.25]" />
                 )}
                 <span>{currentLegDirection === 'BUY' ? 'ขาขึ้น' : 'ขาลง'}</span>
               </span>
