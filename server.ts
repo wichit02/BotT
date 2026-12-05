@@ -192,7 +192,9 @@ const cisdFeedCache = new Map<
   string,
   { expiresAt: number; fetchedAtMs: number; data: M15MarketFeedResult }
 >();
+const lastGoodCisdFeedCache = new Map<string, M15MarketFeedResult>();
 const tickCache = new Map<TradingSymbol, { expiresAt: number; data: MarketTickResult }>();
+const lastGoodTickCache = new Map<TradingSymbol, MarketTickResult>();
 
 const FIXED_TELEGRAM_CHAT_ID = '8217822307';
 
@@ -2231,7 +2233,7 @@ function buildCisdFeedFromBars(params: {
       lastBar.close = livePrice;
       lastBar.high = Math.max(lastBar.high, livePrice);
       lastBar.low = Math.min(lastBar.low, livePrice);
-    } else if (tickBucketXmTs > lastBucketXmTs && tickBucketXmTs - lastBucketXmTs <= bucketSec * 2) {
+    } else if (tickBucketXmTs > lastBucketXmTs && tickBucketXmTs - lastBucketXmTs <= bucketSec * 4) {
       sorted.push({
         tsSec: tickBucketUtcTs,
         open: lastBar.close,
@@ -2293,7 +2295,10 @@ interface CfdSymbolStreamState {
   connected: boolean;
   brokerIndex: number;
   activeBrokerSymbol: string;
+  barsBrokerSymbol: string;
+  lastConnectAttemptMs: number;
   lastMessageMs: number;
+  lastDataPacketMs: number;
   lastTickMs: number;
   lastPrice: number;
   lastBid: number;
@@ -2311,7 +2316,10 @@ function createCfdStreamState(sym: TradingSymbol): CfdSymbolStreamState {
     connected: false,
     brokerIndex: 0,
     activeBrokerSymbol: CFD_BROKER_SYMBOLS_BY_SYMBOL[sym][0],
+    barsBrokerSymbol: CFD_BROKER_SYMBOLS_BY_SYMBOL[sym][0],
+    lastConnectAttemptMs: 0,
     lastMessageMs: 0,
+    lastDataPacketMs: 0,
     lastTickMs: 0,
     lastPrice: 0,
     lastBid: 0,
@@ -2408,9 +2416,11 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
 
   const brokerSym = brokerList[st.brokerIndex] || brokerList[0];
   st.activeBrokerSymbol = brokerSym;
-  st.barsM5.clear();
-  st.barsM30.clear();
-  st.barsH4.clear();
+  st.lastConnectAttemptMs = Date.now();
+  const switchedBroker = st.barsBrokerSymbol !== brokerSym;
+  let pendingClearM5 = switchedBroker;
+  let pendingClearM30 = switchedBroker;
+  let pendingClearH4 = switchedBroker;
 
   let ws: any;
   try {
@@ -2433,13 +2443,18 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
   const cs240 = `cs240_${suffix}`;
 
   ws.onopen = () => {
+    if (st.ws !== ws) return;
     st.connected = true;
     st.lastMessageMs = Date.now();
     sendTvPacket(ws, 'set_auth_token', ['unauthorized_user_token']);
     sendTvPacket(ws, 'quote_create_session', [qs]);
     sendTvPacket(ws, 'quote_add_symbols', [qs, brokerSym]);
 
-    const resolvedSpec = `=${JSON.stringify({ symbol: brokerSym, adjustment: 'splits' })}`;
+    const resolveObj =
+      symbol === 'BTCUSD'
+        ? { symbol: brokerSym }
+        : { symbol: brokerSym, adjustment: 'splits' };
+    const resolvedSpec = `=${JSON.stringify(resolveObj)}`;
     sendTvPacket(ws, 'chart_create_session', [cs5, '']);
     sendTvPacket(ws, 'resolve_symbol', [cs5, 'sds_sym_5', resolvedSpec]);
     sendTvPacket(ws, 'create_series', [cs5, 'sds_5', 's1', 'sds_sym_5', '5', 200, '']);
@@ -2454,6 +2469,7 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
   };
 
   ws.onmessage = (ev: any) => {
+    if (st.ws !== ws) return;
     const raw = String(ev?.data || '');
     st.lastMessageMs = Date.now();
 
@@ -2495,6 +2511,7 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
           if (chosen > 0) {
             st.lastPrice = chosen;
             st.lastTickMs = Date.now();
+            st.lastDataPacketMs = st.lastTickMs;
             st.lastTickSec =
               Number.isFinite(Number(v.lp_time)) && Number(v.lp_time) > 0
                 ? Math.floor(Number(v.lp_time))
@@ -2502,16 +2519,35 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
           }
         } else if ((msg.m === 'timescale_update' || msg.m === 'du') && Array.isArray(msg.p)) {
           const payload = msg.p[1] || {};
-          if (payload.sds_5?.s) {
+          if (Array.isArray(payload.sds_5?.s) && payload.sds_5.s.length > 0) {
+            if (pendingClearM5 && payload.sds_5.s.length >= 20) {
+              st.barsM5.clear();
+              pendingClearM5 = false;
+              st.barsBrokerSymbol = brokerSym;
+            }
             applyTvSeriesUpdate(st.barsM5, payload.sds_5.s);
+            st.lastDataPacketMs = Date.now();
           }
-          if (payload.sds_30?.s) {
+          if (Array.isArray(payload.sds_30?.s) && payload.sds_30.s.length > 0) {
+            if (pendingClearM30 && payload.sds_30.s.length >= 20) {
+              st.barsM30.clear();
+              pendingClearM30 = false;
+              st.barsBrokerSymbol = brokerSym;
+            }
             applyTvSeriesUpdate(st.barsM30, payload.sds_30.s);
+            st.lastDataPacketMs = Date.now();
           }
-          if (payload.sds_240?.s) {
+          if (Array.isArray(payload.sds_240?.s) && payload.sds_240.s.length > 0) {
+            if (pendingClearH4 && payload.sds_240.s.length >= 20) {
+              st.barsH4.clear();
+              pendingClearH4 = false;
+              st.barsBrokerSymbol = brokerSym;
+            }
             applyTvSeriesUpdate(st.barsH4, payload.sds_240.s);
+            st.lastDataPacketMs = Date.now();
           }
         } else if (msg.m === 'symbol_error' || msg.m === 'series_error') {
+          st.connected = false;
           scheduleCfdReconnect(symbol, 1500, true);
           return;
         }
@@ -2539,9 +2575,29 @@ for (const sym of ALL_SYMBOLS) {
 }
 
 setInterval(() => {
+  const now = Date.now();
   for (const sym of ALL_SYMBOLS) {
     const st = cfdStreamBySymbol[sym];
-    if (st.connected && Date.now() - st.lastMessageMs > 30000) {
+    const silentMsgTooLong = st.connected && now - st.lastMessageMs > 30000;
+    const hungHandshake =
+      !st.connected &&
+      st.ws !== null &&
+      !st.reconnectTimer &&
+      st.lastConnectAttemptMs > 0 &&
+      now - st.lastConnectAttemptMs > 12000;
+    const missingSeriesAfterConnect =
+      st.connected &&
+      st.lastConnectAttemptMs > 0 &&
+      now - st.lastConnectAttemptMs > 12000 &&
+      (st.barsM5.size < 20 || st.barsM30.size < 20 || st.barsH4.size < 20);
+    // BTCUSD streams 24/7; recycle if heartbeats arrive without any tick/candle update for >45s
+    const stalledCryptoFeed =
+      sym === 'BTCUSD' &&
+      st.connected &&
+      st.lastDataPacketMs > 0 &&
+      now - st.lastDataPacketMs > 45000;
+
+    if (silentMsgTooLong || hungHandshake || missingSeriesAfterConnect || stalledCryptoFeed) {
       st.connected = false;
       scheduleCfdReconnect(sym, 1000, true);
     }
@@ -2568,6 +2624,8 @@ async function getLiveCisdFeed(
   const xmBridge = xmBridgeBySymbol[symbol];
   const cfdStream = cfdStreamBySymbol[symbol];
 
+  const cacheKey = `${symbol}:${timeframe}`;
+
   // Priority 1: XM MT5 Live Bridge EA (100% matching XM broker M30/M5 bars & Bid price)
   if ((timeframe === 'M30' || timeframe === 'M5') && isXmBridgeActive(symbol)) {
     const rawBridgeBars =
@@ -2584,6 +2642,7 @@ async function getLiveCisdFeed(
       livePriceTsSec: Math.floor(xmBridge.lastPushMs / 1000),
     });
     if (bridgeFeed) {
+      lastGoodCisdFeedCache.set(cacheKey, bridgeFeed);
       return bridgeFeed;
     }
   }
@@ -2592,13 +2651,14 @@ async function getLiveCisdFeed(
   const cfdRawBars = getCfdStreamBars(symbol, timeframe);
   if (cfdRawBars.length >= 20) {
     const cfdLivePrice = cfdStream.lastBid > 0 ? cfdStream.lastBid : cfdStream.lastPrice;
+    const brokerSym = cfdStream.barsBrokerSymbol || cfdStream.activeBrokerSymbol;
     const cfdFeed = buildCisdFeedFromBars({
       symbol,
       timeframe,
       rawBars: cfdRawBars,
-      source: `MT5 Forex CFD · ${mapping.label} (${cfdStream.activeBrokerSymbol})`,
+      source: `MT5 Forex CFD · ${mapping.label} (${brokerSym})`,
       feedProvider: 'cfd_ws',
-      brokerSymbol: cfdStream.activeBrokerSymbol,
+      brokerSymbol: brokerSym,
       livePrice:
         cfdLivePrice > 0 && Date.now() - cfdStream.lastTickMs <= 120000
           ? cfdLivePrice
@@ -2606,12 +2666,12 @@ async function getLiveCisdFeed(
       livePriceTsSec: cfdStream.lastTickSec,
     });
     if (cfdFeed) {
+      lastGoodCisdFeedCache.set(cacheKey, cfdFeed);
       return cfdFeed;
     }
   }
 
   // Priority 3: Yahoo calibrated fallback
-  const cacheKey = `${symbol}:${timeframe}`;
   const bucketMs = YAHOO_CISD_PARAMS[timeframe].bucketMinutes * 60 * 1000;
   const nowMs = Date.now();
   const cached = cisdFeedCache.get(cacheKey);
@@ -2624,20 +2684,34 @@ async function getLiveCisdFeed(
     return cached.data;
   }
 
-  const data = await fetchYahooCisd(symbol, timeframe);
-  const enriched: M15MarketFeedResult = {
-    ...data,
-    feedProvider: 'yahoo_fallback',
-    xmBridgeConnected: isXmBridgeActive(symbol),
-    cfdWsConnected: cfdStream.connected,
-  };
-  const fetchedAtMs = Date.now();
-  cisdFeedCache.set(cacheKey, {
-    expiresAt: fetchedAtMs + YAHOO_CISD_PARAMS[timeframe].cacheMs,
-    fetchedAtMs,
-    data: enriched,
-  });
-  return enriched;
+  try {
+    const data = await fetchYahooCisd(symbol, timeframe);
+    const enriched: M15MarketFeedResult = {
+      ...data,
+      feedProvider: 'yahoo_fallback',
+      xmBridgeConnected: isXmBridgeActive(symbol),
+      cfdWsConnected: cfdStream.connected,
+    };
+    const fetchedAtMs = Date.now();
+    cisdFeedCache.set(cacheKey, {
+      expiresAt: fetchedAtMs + YAHOO_CISD_PARAMS[timeframe].cacheMs,
+      fetchedAtMs,
+      data: enriched,
+    });
+    lastGoodCisdFeedCache.set(cacheKey, enriched);
+    return enriched;
+  } catch (err) {
+    const fallback = lastGoodCisdFeedCache.get(cacheKey);
+    if (fallback) {
+      return {
+        ...fallback,
+        fetchedAt: new Date().toISOString(),
+        xmBridgeConnected: isXmBridgeActive(symbol),
+        cfdWsConnected: cfdStream.connected,
+      };
+    }
+    throw err;
+  }
 }
 
 async function getLiveM30Feed(symbol: TradingSymbol): Promise<M15MarketFeedResult> {
@@ -2651,7 +2725,7 @@ async function getLiveTick(symbol: TradingSymbol): Promise<MarketTickResult> {
 
   // Priority 1: XM MT5 Live Bridge tick
   if (isXmBridgeActive(symbol) && xmBridge.bid > 0) {
-    return {
+    const bridgeTick: MarketTickResult = {
       symbol,
       price: roundTo(xmBridge.bid, mapping.digits),
       bid: roundTo(xmBridge.bid, mapping.digits),
@@ -2663,12 +2737,14 @@ async function getLiveTick(symbol: TradingSymbol): Promise<MarketTickResult> {
       marketState: 'LIVE',
       fetchedAt: new Date().toISOString(),
     };
+    lastGoodTickCache.set(symbol, bridgeTick);
+    return bridgeTick;
   }
 
   // Priority 2: Real-Time Forex/MT5 CFD WebSocket tick
   const cfdPrice = cfdStream.lastBid > 0 ? cfdStream.lastBid : cfdStream.lastPrice;
   if (cfdPrice > 0 && Date.now() - cfdStream.lastTickMs <= 60000) {
-    return {
+    const cfdTick: MarketTickResult = {
       symbol,
       price: roundTo(cfdPrice, mapping.digits),
       bid: cfdStream.lastBid > 0 ? roundTo(cfdStream.lastBid, mapping.digits) : undefined,
@@ -2680,6 +2756,8 @@ async function getLiveTick(symbol: TradingSymbol): Promise<MarketTickResult> {
       marketState: 'LIVE',
       fetchedAt: new Date().toISOString(),
     };
+    lastGoodTickCache.set(symbol, cfdTick);
+    return cfdTick;
   }
 
   const cached = tickCache.get(symbol);
@@ -2715,54 +2793,68 @@ async function getLiveTick(symbol: TradingSymbol): Promise<MarketTickResult> {
     mapping.ticker
   )}?interval=1m&range=1d&includePrePost=true`;
 
-  const res = await fetch(url, {
-    headers: YAHOO_HEADERS,
-    signal: AbortSignal.timeout(5000),
-  });
+  try {
+    const res = await fetch(url, {
+      headers: YAHOO_HEADERS,
+      signal: AbortSignal.timeout(5000),
+    });
 
-  if (!res.ok) {
-    throw new Error(`Tick feed HTTP ${res.status}`);
-  }
-
-  const json = (await res.json()) as any;
-  const result = json?.chart?.result?.[0];
-  const meta = result?.meta || {};
-  const timestamps: number[] = result?.timestamp || [];
-  const closes: Array<number | null> = result?.indicators?.quote?.[0]?.close || [];
-
-  let lastBarClose: number | null = null;
-  for (let i = closes.length - 1; i >= 0; i--) {
-    if (closes[i] != null) {
-      lastBarClose = Number(closes[i]);
-      break;
+    if (!res.ok) {
+      throw new Error(`Tick feed HTTP ${res.status}`);
     }
+
+    const json = (await res.json()) as any;
+    const result = json?.chart?.result?.[0];
+    const meta = result?.meta || {};
+    const timestamps: number[] = result?.timestamp || [];
+    const closes: Array<number | null> = result?.indicators?.quote?.[0]?.close || [];
+
+    let lastBarClose: number | null = null;
+    for (let i = closes.length - 1; i >= 0; i--) {
+      if (closes[i] != null) {
+        lastBarClose = Number(closes[i]);
+        break;
+      }
+    }
+
+    const rawPrice = Number(meta.regularMarketPrice ?? lastBarClose ?? 0) - cashBasis;
+    if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
+      throw new Error('ไม่มีราคาล่าสุดจากตลาดจริง');
+    }
+
+    const latestTs = timestamps.length > 0 ? timestamps[timestamps.length - 1] * 1000 : Date.now();
+    const ageMin = (Date.now() - latestTs) / 60000;
+    const marketState = ageMin <= 20 ? 'LIVE' : 'MARKET CLOSED';
+
+    const tickData: MarketTickResult = {
+      symbol,
+      price: roundTo(rawPrice, mapping.digits),
+      source: `XM ${mapping.brokerLabel} Fallback`,
+      feedProvider: 'yahoo_fallback',
+      xmBridgeConnected: isXmBridgeActive(symbol),
+      cfdWsConnected: cfdStream.connected,
+      marketState,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    tickCache.set(symbol, {
+      expiresAt: Date.now() + 900,
+      data: tickData,
+    });
+    lastGoodTickCache.set(symbol, tickData);
+    return tickData;
+  } catch (err) {
+    const fallbackTick = lastGoodTickCache.get(symbol);
+    if (fallbackTick) {
+      return {
+        ...fallbackTick,
+        fetchedAt: new Date().toISOString(),
+        xmBridgeConnected: isXmBridgeActive(symbol),
+        cfdWsConnected: cfdStream.connected,
+      };
+    }
+    throw err;
   }
-
-  const rawPrice = Number(meta.regularMarketPrice ?? lastBarClose ?? 0) - cashBasis;
-  if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
-    throw new Error('ไม่มีราคาล่าสุดจากตลาดจริง');
-  }
-
-  const latestTs = timestamps.length > 0 ? timestamps[timestamps.length - 1] * 1000 : Date.now();
-  const ageMin = (Date.now() - latestTs) / 60000;
-  const marketState = ageMin <= 20 ? 'LIVE' : 'MARKET CLOSED';
-
-  const tickData: MarketTickResult = {
-    symbol,
-    price: roundTo(rawPrice, mapping.digits),
-    source: `XM ${mapping.brokerLabel} Fallback`,
-    feedProvider: 'yahoo_fallback',
-    xmBridgeConnected: isXmBridgeActive(symbol),
-    cfdWsConnected: cfdStream.connected,
-    marketState,
-    fetchedAt: new Date().toISOString(),
-  };
-
-  tickCache.set(symbol, {
-    expiresAt: Date.now() + 900,
-    data: tickData,
-  });
-  return tickData;
 }
 
 async function sendNtfyPush(topicOrUrl: string, title: string, body: string): Promise<boolean> {
