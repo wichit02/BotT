@@ -1729,7 +1729,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                   </span>
                 )}
                 {activeBar.closedBelowCisd && (
-                  <span className="font-semibold text-yellow-400">
+                  <span className="font-semibold text-orange-400">
                     ปิดต่ำกว่า CISD
                   </span>
                 )}
@@ -1760,7 +1760,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-extrabold tracking-tight shadow-sm ${
                     currentLegDirection === 'BUY'
                       ? 'bg-[#22e53b] text-neutral-950 ring-1 ring-[#4ade80]'
-                      : 'bg-[#facc15] text-neutral-950 ring-1 ring-[#fde047]'
+                      : 'bg-[#f97316] text-neutral-950 ring-1 ring-[#fb923c]'
                   }`}
                 >
                   {currentLegDirection === 'BUY' ? (
@@ -1888,7 +1888,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 const x1 = xOriginCenter - candleW * 0.4;
                 const x2 = xTriggerCenter + candleW * 0.4;
                 const lineColor =
-                  seg.triggeredDirection === 'SELL' ? '#facc15' : '#22e53b';
+                  seg.triggeredDirection === 'SELL' ? '#f97316' : '#22e53b';
                 const isLatest = segIdx === visibleSegments.length - 1;
 
                 return (
@@ -1916,7 +1916,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                   x1 + 24,
                   Math.min(plotRight - 105, xEndCenter + slotW * 2.5)
                 );
-                const lineColor = watch.direction === 'SELL' ? '#facc15' : '#22e53b';
+                const lineColor = watch.direction === 'SELL' ? '#f97316' : '#22e53b';
                 const dirWord = watch.direction === 'SELL' ? 'ลง' : 'ขึ้น';
                 const prefixWord = watch.isTesting ? 'รอปิดแท่ง CISD' : 'รอ CISD';
                 const labelText = `${prefixWord} ${dirWord}`;
