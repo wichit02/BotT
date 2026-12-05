@@ -2016,28 +2016,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 {spec.label}
               </text>
 
-              {/* Current Bid/Close Price Line + Right MT5 Badge (flashes on live tick like MT5) */}
-              <line
-                x1={plotLeft}
-                y1={latestCloseY - 1.5}
-                x2={svgW}
-                y2={latestCloseY - 1.5}
-                stroke={tickFlash === 'up' ? '#2563eb' : '#b91c1c'}
-                strokeWidth="0.95"
-                opacity={0.9}
-              />
+              {/* Single Gray Current Price Line */}
               <line
                 x1={plotLeft}
                 y1={latestCloseY}
                 x2={plotRight}
                 y2={latestCloseY}
-                stroke={
-                  tickFlash === 'up'
-                    ? '#38bdf8'
-                    : tickFlash === 'down'
-                    ? '#f87171'
-                    : '#6b7280'
-                }
+                stroke="#6b7280"
                 strokeWidth="0.95"
                 opacity={0.85}
               />
