@@ -66,7 +66,7 @@ interface M15CisdChartViewProps {
   onOpenStatusWindow?: () => void;
   disableAlerts?: boolean;
   onGoToM15?: () => void;
-  splitRole?: 'combined_top' | 'combined_bottom';
+  splitRole?: 'combined_top' | 'combined_middle' | 'combined_bottom';
   symbol?: TradingSymbol;
 }
 
@@ -185,8 +185,9 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   symbol = 'US100',
 }) => {
   const isCombinedTop = splitRole === 'combined_top';
+  const isCombinedMiddle = splitRole === 'combined_middle';
   const isCombinedBottom = splitRole === 'combined_bottom';
-  const isCombinedSplit = isCombinedTop || isCombinedBottom;
+  const isCombinedSplit = isCombinedTop || isCombinedMiddle || isCombinedBottom;
   const activeTimeframe: CisdTimeframe = controlledTimeframe ?? 'M30';
   const alertsDisabled = Boolean(disableAlerts);
 
@@ -218,7 +219,9 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   const [mobileNotifyBusy, setMobileNotifyBusy] = useState(false);
   const [mobileNotifyHint, setMobileNotifyHint] = useState<string | null>(null);
   const [mobileNotifySuccess, setMobileNotifySuccess] = useState<string | null>(null);
-  const [serverTfEnabled, setServerTfEnabled] = useState<boolean>(true);
+  const [serverTfEnabled, setServerTfEnabled] = useState<boolean>(
+    () => activeTimeframe === 'M30' || activeTimeframe === 'M5'
+  );
   const [serverSubscribersCount, setServerSubscribersCount] = useState<number>(0);
   const [serverLastCheckedAt, setServerLastCheckedAt] = useState<string | null>(null);
   const [togglingServerMonitor, setTogglingServerMonitor] = useState<boolean>(false);
@@ -359,9 +362,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       if (!r.ok) return;
       const data = await r.json();
       const tfEnabled =
-        activeTimeframe === 'M5'
+        activeTimeframe === 'M1'
+          ? data.m1Enabled
+          : activeTimeframe === 'M5'
           ? data.m5Enabled
-          : (data.m30Enabled ?? data.m15Enabled);
+          : activeTimeframe === 'M15'
+          ? data.m15Enabled
+          : data.m30Enabled;
       if (typeof tfEnabled === 'boolean') {
         setServerTfEnabled(tfEnabled);
       }
@@ -372,9 +379,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         setServerLastCheckedAt(data.lastCheckedAt);
       }
       const srvDir =
-        activeTimeframe === 'M5'
+        activeTimeframe === 'M1'
+          ? data.m1Direction
+          : activeTimeframe === 'M5'
           ? data.m5Direction
-          : (data.m30Direction ?? data.m15Direction);
+          : activeTimeframe === 'M15'
+          ? data.m15Direction
+          : data.m30Direction;
       if (srvDir === 'both' || srvDir === 'buy_only' || srvDir === 'sell_only') {
         setDirectionFilter(srvDir);
       }
@@ -388,8 +399,12 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
     setTogglingServerMonitor(true);
     try {
       const payload =
-        activeTimeframe === 'M5'
+        activeTimeframe === 'M1'
+          ? { m1Enabled: nextEnabled }
+          : activeTimeframe === 'M5'
           ? { m5Enabled: nextEnabled }
+          : activeTimeframe === 'M15'
+          ? { m15Enabled: nextEnabled }
           : { m30Enabled: nextEnabled };
       const res = await fetch('/api/monitor/config', {
         method: 'POST',
@@ -399,9 +414,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       if (res.ok) {
         const data = await res.json();
         const updated =
-          activeTimeframe === 'M5'
+          activeTimeframe === 'M1'
+            ? data.m1Enabled
+            : activeTimeframe === 'M5'
             ? data.m5Enabled
-            : (data.m30Enabled ?? data.m15Enabled);
+            : activeTimeframe === 'M15'
+            ? data.m15Enabled
+            : data.m30Enabled;
         setServerTfEnabled(Boolean(updated));
         if (typeof data.lastCheckedAt === 'string') {
           setServerLastCheckedAt(data.lastCheckedAt);
@@ -422,7 +441,13 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
     try {
       if (!serverTfEnabled) {
         const enablePayload =
-          activeTimeframe === 'M5' ? { m5Enabled: true } : { m30Enabled: true };
+          activeTimeframe === 'M1'
+            ? { m1Enabled: true }
+            : activeTimeframe === 'M5'
+            ? { m5Enabled: true }
+            : activeTimeframe === 'M15'
+            ? { m15Enabled: true }
+            : { m30Enabled: true };
         await fetch('/api/monitor/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -642,7 +667,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         }
 
         // Closed bar is ALWAYS bars[length - 2]; also inspect [length - 3] if a 2s rollover jumped quickly
-        if (!alertsDisabled) {
+        if (!alertsDisabled && serverTfEnabled) {
           const latestClosedBar = data.bars[data.bars.length - 2];
           const priorClosedBar = data.bars[data.bars.length - 3];
           if (latestClosedBar) {
@@ -720,7 +745,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         }
       }
     },
-    [alertsDisabled, directionFilter, emitCisdAlert]
+    [alertsDisabled, directionFilter, emitCisdAlert, serverTfEnabled]
   );
 
   fetchLiveCisdBarsFnRef.current = fetchLiveCisdBars;
@@ -870,8 +895,12 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
     setDirectionFilter(nextDir);
     try {
       const payload =
-        activeTimeframe === 'M5'
+        activeTimeframe === 'M1'
+          ? { m1Direction: nextDir }
+          : activeTimeframe === 'M5'
           ? { m5Direction: nextDir }
+          : activeTimeframe === 'M15'
+          ? { m15Direction: nextDir }
           : { m30Direction: nextDir };
       await fetch('/api/monitor/config', {
         method: 'POST',
@@ -1149,7 +1178,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
 
   // Geometry matching MT5 Black Terminal Layout (single clean candlestick pane)
   const svgW = 860;
-  const priceH = isCombinedSplit ? 310 : 420;
+  const priceH = isCombinedSplit ? 275 : 420;
   const xAxisY = priceH;
   const totalH = xAxisY + 26;
 
@@ -1222,11 +1251,11 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
   return (
     <section
       className={
-        isCombinedTop ? 'space-y-0' : isCombinedBottom ? 'space-y-4' : 'space-y-6'
+        isCombinedTop || isCombinedMiddle ? 'space-y-0' : isCombinedBottom ? 'space-y-4' : 'space-y-6'
       }
     >
-      {/* Compact Visual Brand Card (Studio/Preview mode only; hidden on deployed live web and bottom split pane) */}
-      {!isWebMode && !isCombinedBottom && (
+      {/* Compact Visual Brand Card (Studio/Preview mode only; hidden on deployed live web and middle/bottom split panes) */}
+      {!isWebMode && !isCombinedMiddle && !isCombinedBottom && (
         <div className="mb-4 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] text-slate-900 dark:text-slate-100 shadow-xs">
           <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
             <div className="flex items-center gap-3.5">
@@ -1259,21 +1288,21 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                   {alertsDisabled
                     ? `อัปเดตกราฟ ${symbol} ${activeTimeframe} แบบ Real-Time ทุก 2 วินาที (ปิดการแจ้งเตือนเฉพาะหน้านี้)`
-                    : `สแกน ${symbol} ${isCombinedTop ? 'M30 & M5 CISD' : `${activeTimeframe} CISD`} ทุก 2 วินาที · ส่งแจ้งเตือน Telegram (8217822307) & มือถือ`}
+                    : `สแกน ${symbol} ${isCombinedTop ? 'M30 · M15 · M5 · M1 CISD' : `${activeTimeframe} CISD`} ทุก 2 วินาที · ส่งแจ้งเตือน Telegram (8217822307) & มือถือ`}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 font-mono tabular-nums">
               <span className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5">
-                {spec.brokerLabel} · {isCombinedTop ? 'M30 + M5' : activeTimeframe}
+                {spec.brokerLabel} · {isCombinedTop ? 'M30 + M15 + M5 + M1' : activeTimeframe}
               </span>
             </div>
           </div>
         </div>
       )}
 
-      {/* Control Toolbar (Studio/sim mode only; hidden on live web & hidden on combined_bottom above-chart slot so M30 & M5 panes sit flush) */}
-      {!isWebMode && !isCombinedBottom && (
+      {/* Control Toolbar (Studio/sim mode only; hidden on live web & hidden on combined_middle/combined_bottom above-chart slots so panes sit flush) */}
+      {!isWebMode && !isCombinedMiddle && !isCombinedBottom && (
       <div className={`${isCombinedTop ? 'mb-4 ' : ''}flex flex-col gap-3.5 rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between`}>
         <div className="flex flex-wrap items-center gap-3.5">
           {/* Live vs Sim Switch */}
@@ -1325,7 +1354,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-950/50 px-3 text-xs font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap shrink-0 transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/60"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              สถานะ H4/M30/M5
+              สถานะทุก TF
             </button>
           )}
         </div>
@@ -1612,6 +1641,8 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
         className={
           isCombinedTop
             ? 'flex flex-col rounded-t-2xl rounded-b-none border border-neutral-800 border-b-2 border-b-neutral-700 bg-[#05080f] p-3 sm:p-4 text-neutral-200 shadow-sm'
+            : isCombinedMiddle
+            ? 'flex flex-col rounded-none border border-t-0 border-neutral-800 border-b-2 border-b-neutral-700 bg-[#05080f] p-3 sm:p-4 text-neutral-200 shadow-sm'
             : isCombinedBottom
             ? 'flex flex-col rounded-t-none rounded-b-2xl border border-t-0 border-neutral-800 bg-[#05080f] p-3 sm:p-4 text-neutral-200 shadow-sm'
             : 'flex flex-col rounded-xl border border-neutral-800 bg-black p-3 sm:p-4 text-neutral-200 shadow-sm'
@@ -2107,9 +2138,9 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
               onChange={(e) => void handleDirectionChange(e.target.value as AlertDirection)}
               className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200"
             >
-              <option value="both">M5: ทั้งขาขึ้น &amp; ขาลง</option>
-              <option value="sell_only">M5: เฉพาะ SELL</option>
-              <option value="buy_only">M5: เฉพาะ BUY</option>
+              <option value="both">{activeTimeframe}: ทั้งขาขึ้น &amp; ขาลง</option>
+              <option value="sell_only">{activeTimeframe}: เฉพาะ SELL</option>
+              <option value="buy_only">{activeTimeframe}: เฉพาะ BUY</option>
             </select>
             {feedMode === 'sim' && (
               <>
@@ -2136,7 +2167,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       )}
 
       {/* Server Auto-Monitor + One-Tap Mobile Push Card (Studio/sim mode only; hidden on live web) */}
-      {!isWebMode && !isCombinedTop && (alertsDisabled ? (
+      {!isWebMode && !isCombinedTop && !isCombinedMiddle && (alertsDisabled ? (
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500" />
@@ -2145,7 +2176,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
                 หน้ากราฟ {symbol} {activeTimeframe} (ดูกราฟและแนว CISD อย่างเดียว · ไม่ส่งแจ้งเตือน)
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                หน้านี้ปิดเสียงเตือน, Telegram และ Push Notification ทั้งหมด — ระบบเฝ้ากราฟแจ้งเตือนอัตโนมัติยังทำงานปกติที่ Timeframe M30 และ M5
+                หน้านี้ปิดเสียงเตือน, Telegram และ Push Notification ทั้งหมด — ระบบเฝ้ากราฟแจ้งเตือนอัตโนมัติยังทำงานปกติที่ Timeframe ที่เปิดไว้
               </p>
             </div>
           </div>
@@ -2155,7 +2186,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
               onClick={onGoToM15}
               className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-950/50 px-4 text-xs font-semibold text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/60"
             >
-              กลับไปหน้า M30 (มีแจ้งเตือน)
+              กลับไปหน้ารวมกราฟ
             </button>
           )}
         </div>
@@ -2194,7 +2225,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
 
           <div className="rounded-xl bg-[#0d1629] dark:bg-[#080d1a] dark:border dark:border-slate-800 px-3.5 py-3 text-xs leading-relaxed text-slate-200">
             {isCombinedBottom
-              ? 'เปิดเฝ้าระวัง CISD ทั้ง M30 และ M5 อิสระต่อกัน: เมื่อแท่ง M30 หรือ M5 ปิดทะลุแนว CISD ระบบจะแจ้งเตือนเข้ามือถือและ Telegram ทันที'
+              ? 'หน้ารวม 4 กราฟ (M30, M15, M5, M1): เฝ้าดูโครงสร้าง CISD พร้อมกันทุกไทม์เฟรม และสามารถเลือกเปิด/ปิดแจ้งเตือนแต่ละ Timeframe ได้ที่หน้า Telegram'
               : `ระบบเฝ้ากราฟ ${activeTimeframe} CISD ทุก 2 วินาที: เมื่อแท่ง ${activeTimeframe} ปิดเหนือแนว CISD ขาขึ้น (BUY) หรือปิดต่ำกว่าแนว CISD ขาลง (SELL) จะแจ้งเตือนทันที`}
           </div>
 
@@ -2258,7 +2289,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       ))}
 
       {/* 4-Column Summary Strip (shown in Studio mode only) */}
-      {!isWebMode && !isCombinedTop && (
+      {!isWebMode && !isCombinedTop && !isCombinedMiddle && (
         <div className="grid grid-cols-2 gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] p-5 sm:p-6 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-slate-100 dark:lg:divide-slate-800">
           <div className="lg:pr-6">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">สินทรัพย์ · ไทม์เฟรม</p>
@@ -2292,7 +2323,7 @@ export const M15CisdChartView: React.FC<M15CisdChartViewProps> = ({
       )}
 
       {/* XM MT5 Live Bridge Card (shown in Studio/preview mode only; hidden on deployed live web) */}
-      {!isWebMode && !isCombinedTop && (
+      {!isWebMode && !isCombinedTop && !isCombinedMiddle && (
         <div className="rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0e1525] p-5 sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1.5 max-w-2xl">
