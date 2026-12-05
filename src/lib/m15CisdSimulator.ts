@@ -18,7 +18,9 @@ export interface CisdTimeframeConfig {
 export const CISD_TIMEFRAMES: CisdTimeframeConfig[] = [
   { id: 'H4', label: 'H4', thName: '4 ชั่วโมง', minutes: 240, stepMult: 4.5 },
   { id: 'M30', label: 'M30', thName: '30 นาที', minutes: 30, stepMult: 2.0 },
+  { id: 'M15', label: 'M15', thName: '15 นาที', minutes: 15, stepMult: 1.4 },
   { id: 'M5', label: 'M5', thName: '5 นาที', minutes: 5, stepMult: 0.9 },
+  { id: 'M1', label: 'M1', thName: '1 นาที', minutes: 1, stepMult: 0.45 },
 ];
 
 export const CISD_TIMEFRAME_MAP: Record<CisdTimeframe, CisdTimeframeConfig> =
@@ -68,7 +70,9 @@ const TWO_SWING_CISD_PATTERN = [
 
 function getTimeframePhaseShift(timeframe: CisdTimeframe): number {
   if (timeframe === 'H4') return 19;
+  if (timeframe === 'M15') return 13;
   if (timeframe === 'M5') return 3;
+  if (timeframe === 'M1') return 1;
   return 7;
 }
 
