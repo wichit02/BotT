@@ -607,13 +607,13 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveSection('mtf')}
-                      className={`col-span-2 sm:col-span-1 h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      className={`h-9 rounded-lg px-2.5 sm:px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
                         activeSection === 'mtf'
                           ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
-                      สถานะทุก TF
+                      ทุก TF
                     </button>
                   </div>
                 </div>
