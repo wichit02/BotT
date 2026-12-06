@@ -41,9 +41,9 @@ interface MarketFeedResult {
 type AoTimeframe = 'M5';
 const AO_TIMEFRAME_ORDER: AoTimeframe[] = ['M5'];
 
-type CisdTimeframe = 'M30' | 'M15' | 'M5' | 'M1' | 'H4';
-const CISD_TIMEFRAME_ORDER: CisdTimeframe[] = ['M30', 'M15', 'M5', 'M1'];
-const CISD_CHART_TIMEFRAMES: CisdTimeframe[] = ['H4', 'M30', 'M15', 'M5', 'M1'];
+type CisdTimeframe = 'H1' | 'M15' | 'M5' | 'M1' | 'H4';
+const CISD_TIMEFRAME_ORDER: CisdTimeframe[] = ['H1', 'M15', 'M5', 'M1'];
+const CISD_CHART_TIMEFRAMES: CisdTimeframe[] = ['H4', 'H1', 'M15', 'M5', 'M1'];
 
 interface MonitorAlertEvent {
   id: string;
@@ -127,12 +127,13 @@ interface StoredPushSubscription {
 interface PersistedServerState {
   vapidKeys: { publicKey: string; privateKey: string };
   enabled: boolean;
-  m30Enabled: boolean;
+  h1Enabled: boolean;
   m15Enabled?: boolean;
   m5Enabled: boolean;
   m1Enabled?: boolean;
   multiAssetDefaultedV3?: boolean;
   m5CisdMigratedV5?: boolean;
+  h1CisdMigratedV6?: boolean;
   symbols: TradingSymbol[];
   ntfyTopic: string;
   telegramBotToken: string;
@@ -141,7 +142,7 @@ interface PersistedServerState {
   telegramSenderEnabled: boolean;
   telegramSenderExplicitlySet?: boolean;
   direction: 'both' | 'buy_only' | 'sell_only';
-  m30Direction: 'both' | 'buy_only' | 'sell_only';
+  h1Direction: 'both' | 'buy_only' | 'sell_only';
   m15Direction?: 'both' | 'buy_only' | 'sell_only';
   m5Direction: 'both' | 'buy_only' | 'sell_only';
   m1Direction?: 'both' | 'buy_only' | 'sell_only';
@@ -234,6 +235,8 @@ function loadPersistedState(): PersistedServerState {
     if (fs.existsSync(STATE_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8')) as Partial<
         PersistedServerState & {
+          m30Enabled?: boolean;
+          m30Direction?: 'both' | 'buy_only' | 'sell_only';
           m15Enabled?: boolean;
           m15Direction?: 'both' | 'buy_only' | 'sell_only';
         }
@@ -246,6 +249,7 @@ function loadPersistedState(): PersistedServerState {
           : webpush.generateVAPIDKeys();
 
       const hasM5CisdMigration = parsed.m5CisdMigratedV5 === true;
+      const hasH1CisdMigration = parsed.h1CisdMigratedV6 === true;
 
       const parsedValidSymbols = Array.isArray(parsed.symbols)
         ? parsed.symbols
@@ -257,14 +261,14 @@ function loadPersistedState(): PersistedServerState {
           ? parsedValidSymbols
           : [...ALL_SYMBOLS];
 
-      const rawM30Enabled = hasM5CisdMigration
-        ? parsed.m30Enabled
-        : (parsed.m30Enabled ?? parsed.m15Enabled);
-      const rawM30Dir = hasM5CisdMigration
-        ? parsed.m30Direction
-        : (parsed.m30Direction ?? parsed.m15Direction);
+      const rawH1Enabled = hasH1CisdMigration
+        ? parsed.h1Enabled
+        : (parsed.h1Enabled ?? parsed.m30Enabled ?? parsed.m15Enabled);
+      const rawH1Dir = hasH1CisdMigration
+        ? parsed.h1Direction
+        : (parsed.h1Direction ?? parsed.m30Direction ?? parsed.m15Direction);
 
-      const m30Enabled = typeof rawM30Enabled === 'boolean' ? rawM30Enabled : true;
+      const h1Enabled = typeof rawH1Enabled === 'boolean' ? rawH1Enabled : true;
       const m15Enabled = hasM5CisdMigration && typeof parsed.m15Enabled === 'boolean'
         ? parsed.m15Enabled
         : false;
@@ -278,23 +282,31 @@ function loadPersistedState(): PersistedServerState {
         : false;
 
       const parsedCisdTfs = Array.isArray(parsed.cisdTimeframes)
-        ? parsed.cisdTimeframes
-            .map((t) => String(t).toUpperCase())
-            .filter((t): t is CisdTimeframe => CISD_TIMEFRAME_ORDER.includes(t as CisdTimeframe))
+        ? Array.from(
+            new Set(
+              parsed.cisdTimeframes
+                .map((t) => {
+                  const up = String(t).toUpperCase();
+                  return up === 'M30' ? 'H1' : up;
+                })
+                .filter((t): t is CisdTimeframe => CISD_TIMEFRAME_ORDER.includes(t as CisdTimeframe))
+            )
+          )
         : [];
       const cisdTimeframes: CisdTimeframe[] = hasM5CisdMigration
         ? parsedCisdTfs
-        : ([...(m30Enabled ? ['M30'] : []), ...(m5Enabled ? ['M5'] : [])] as CisdTimeframe[]);
+        : ([...(h1Enabled ? ['H1'] : []), ...(m5Enabled ? ['M5'] : [])] as CisdTimeframe[]);
 
       const migratedState: PersistedServerState = {
         vapidKeys,
         enabled: false,
-        m30Enabled,
+        h1Enabled,
         m15Enabled,
         m5Enabled,
         m1Enabled,
         multiAssetDefaultedV3: true,
         m5CisdMigratedV5: true,
+        h1CisdMigratedV6: true,
         symbols,
         ntfyTopic:
           typeof parsed.ntfyTopic === 'string' && parsed.ntfyTopic
@@ -328,9 +340,9 @@ function loadPersistedState(): PersistedServerState {
           parsed.direction === 'buy_only' || parsed.direction === 'sell_only'
             ? parsed.direction
             : 'both',
-        m30Direction:
-          rawM30Dir === 'buy_only' || rawM30Dir === 'sell_only'
-            ? rawM30Dir
+        h1Direction:
+          rawH1Dir === 'buy_only' || rawH1Dir === 'sell_only'
+            ? rawH1Dir
             : 'both',
         m15Direction:
           hasM5CisdMigration && (parsed.m15Direction === 'buy_only' || parsed.m15Direction === 'sell_only')
@@ -347,7 +359,7 @@ function loadPersistedState(): PersistedServerState {
         aoImmediateCross:
           typeof parsed.aoImmediateCross === 'boolean' ? parsed.aoImmediateCross : true,
         aoTimeframes: ['M5'],
-        cisdTimeframes: cisdTimeframes.length > 0 || hasM5CisdMigration ? cisdTimeframes : ['M30', 'M5'],
+        cisdTimeframes: cisdTimeframes.length > 0 || hasH1CisdMigration ? cisdTimeframes : ['H1', 'M5'],
         subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [],
         events: Array.isArray(parsed.events) ? parsed.events.slice(0, 30) : [],
         dispatchedKeys: Array.isArray(parsed.dispatchedKeys)
@@ -385,7 +397,7 @@ function loadPersistedState(): PersistedServerState {
         githubLastError:
           typeof parsed.githubLastError === 'string' ? parsed.githubLastError : null,
       };
-      if (!hasM5CisdMigration || parsed.multiAssetDefaultedV3 !== true) {
+      if (!hasH1CisdMigration || !hasM5CisdMigration || parsed.multiAssetDefaultedV3 !== true) {
         savePersistedState(migratedState);
       }
       return migratedState;
@@ -402,12 +414,13 @@ function loadPersistedState(): PersistedServerState {
   const initial: PersistedServerState = {
     vapidKeys,
     enabled: false,
-    m30Enabled: true,
+    h1Enabled: true,
     m15Enabled: false,
     m5Enabled: true,
     m1Enabled: false,
     multiAssetDefaultedV3: true,
     m5CisdMigratedV5: true,
+    h1CisdMigratedV6: true,
     symbols: [...ALL_SYMBOLS],
     ntfyTopic: envNtfy,
     telegramBotToken: envTgToken,
@@ -416,13 +429,13 @@ function loadPersistedState(): PersistedServerState {
     telegramSenderEnabled: getServerRuntimeIdentity().role !== 'aistudio_shared',
     telegramSenderExplicitlySet: false,
     direction: 'both',
-    m30Direction: 'both',
+    h1Direction: 'both',
     m15Direction: 'both',
     m5Direction: 'both',
     m1Direction: 'both',
     aoImmediateCross: true,
     aoTimeframes: ['M5'],
-    cisdTimeframes: ['M30', 'M5'],
+    cisdTimeframes: ['H1', 'M5'],
     subscriptions: [],
     events: [],
     dispatchedKeys: [],
@@ -466,7 +479,7 @@ const monitorRuntime = {
   lastCheckedMs: 0,
   isRunningCycle: false,
   lastBarBySymbol: {} as Partial<Record<TradingSymbol, string>>,
-  lastM30BarBySymbol: {} as Partial<Record<TradingSymbol, string>>,
+  lastH1BarBySymbol: {} as Partial<Record<TradingSymbol, string>>,
   dispatchedLiveSignalKeys: new Set<string>(),
 };
 
@@ -653,7 +666,7 @@ function sanitizeGithubRepoName(raw: string): string {
 
 function buildSignalsSnapshotJson(): Buffer {
   const payload = {
-    app: 'T305 — CISD M30 & M5',
+    app: 'T305 — CISD H1 & M5',
     monitoredSymbols: persisted.symbols,
     direction: persisted.direction,
     totalCapturedSignals: persisted.events.length,
@@ -805,7 +818,7 @@ async function ensureGithubRepoAndBranch(params: {
         private: isPrivate,
         auto_init: true,
         description:
-          'T305 — Real-Time M30 & M5 CISD Monitor & Alert System',
+          'T305 — Real-Time H1 & M5 CISD Monitor & Alert System',
       }
     );
     if (!createRes.ok) {
@@ -849,7 +862,7 @@ async function ensureGithubRepoAndBranch(params: {
 
   // Repo is completely empty (404/409 on git/refs) -> bootstrap README via Contents API
   const initContent = Buffer.from(
-    '# T305\n\nInitializing real-time M30 & M5 CISD workspace sync...\n',
+    '# T305\n\nInitializing real-time H1 & M5 CISD workspace sync...\n',
     'utf-8'
   ).toString('base64');
   const seedRes = await githubApiRequest<{ commit?: { sha?: string } }>(
@@ -1864,14 +1877,14 @@ const YAHOO_CISD_PARAMS: Record<
     maxAgeMinutes: 300,
     cacheMs: 3000,
   },
-  M30: { interval: '30m', range: '30d', bucketMinutes: 30, maxAgeMinutes: 90, cacheMs: 1500 },
+  H1: { interval: '1h', range: '60d', bucketMinutes: 60, maxAgeMinutes: 180, cacheMs: 2000 },
   M15: { interval: '15m', range: '15d', bucketMinutes: 15, maxAgeMinutes: 45, cacheMs: 1500 },
   M5: { interval: '5m', range: '5d', bucketMinutes: 5, maxAgeMinutes: 20, cacheMs: 1500 },
   M1: { interval: '1m', range: '1d', bucketMinutes: 1, maxAgeMinutes: 10, cacheMs: 1200 },
 };
 
 function formatCisdTimeLabel(date: Date, timeframe: CisdTimeframe): string {
-  if (timeframe === 'H4') {
+  if (timeframe === 'H4' || timeframe === 'H1') {
     const parts = new Intl.DateTimeFormat('en-GB', {
       day: '2-digit',
       month: '2-digit',
@@ -1891,7 +1904,7 @@ function formatCisdTimeLabel(date: Date, timeframe: CisdTimeframe): string {
 
 async function fetchYahooCisd(
   symbol: TradingSymbol,
-  timeframe: CisdTimeframe = 'M30'
+  timeframe: CisdTimeframe = 'H1'
 ): Promise<M15MarketFeedResult> {
   const mapping = YAHOO_SYMBOL_MAP[symbol];
   const tfCfg = YAHOO_CISD_PARAMS[timeframe];
@@ -1937,7 +1950,7 @@ async function fetchYahooCisd(
   const lows: Array<number | null> = quote.low || [];
   const closes: Array<number | null> = quote.close || [];
 
-  // Bucket ALL M30 (1800s) / H4 timestamps cleanly onto XM MT5 server grid so Yahoo's
+  // Bucket ALL H1 (3600s) / H4 timestamps cleanly onto XM MT5 server grid so Yahoo's
   // unaligned trailing regularMarketTime point folds into the currently forming bar instead of
   // shifting the forming bar to bars[n-2] and dropping newly closed candles to bars[n-3].
   const bucketSec = tfCfg.xmBucketHours
@@ -2126,7 +2139,7 @@ interface XmBridgeSymbolState {
   symbol: string;
   bid: number;
   ask: number;
-  barsByTf: { M5: StreamOhlcBar[]; M30: StreamOhlcBar[] };
+  barsByTf: { M5: StreamOhlcBar[]; H1: StreamOhlcBar[] };
 }
 
 function resolveIncomingBridgeSymbol(rawSymbol: string): TradingSymbol {
@@ -2144,7 +2157,7 @@ const xmBridgeBySymbol: Record<TradingSymbol, XmBridgeSymbolState> = {
     symbol: 'US100Cash#',
     bid: 0,
     ask: 0,
-    barsByTf: { M5: [], M30: [] },
+    barsByTf: { M5: [], H1: [] },
   },
   BTCUSD: {
     lastPushMs: 0,
@@ -2153,7 +2166,7 @@ const xmBridgeBySymbol: Record<TradingSymbol, XmBridgeSymbolState> = {
     symbol: 'BTCUSD#',
     bid: 0,
     ask: 0,
-    barsByTf: { M5: [], M30: [] },
+    barsByTf: { M5: [], H1: [] },
   },
   XAUUSD: {
     lastPushMs: 0,
@@ -2162,7 +2175,7 @@ const xmBridgeBySymbol: Record<TradingSymbol, XmBridgeSymbolState> = {
     symbol: 'XAUUSD#',
     bid: 0,
     ask: 0,
-    barsByTf: { M5: [], M30: [] },
+    barsByTf: { M5: [], H1: [] },
   },
 };
 
@@ -2171,7 +2184,7 @@ function isXmBridgeActive(symbol: TradingSymbol = 'US100'): boolean {
   return (
     st.lastPushMs > 0 &&
     Date.now() - st.lastPushMs <= XM_BRIDGE_STALE_MS &&
-    (st.barsByTf.M30.length >= 15 || st.barsByTf.M5.length >= 20)
+    (st.barsByTf.H1.length >= 15 || st.barsByTf.M5.length >= 20)
   );
 }
 
@@ -2191,7 +2204,7 @@ function getXmBridgeStatusSnapshot(symbol: TradingSymbol = 'US100') {
     bid: st.bid,
     ask: st.ask,
     hasM5: st.barsByTf.M5.length >= 20,
-    hasM30: st.barsByTf.M30.length >= 15,
+    hasH1: st.barsByTf.H1.length >= 15,
   };
 }
 
@@ -2337,7 +2350,7 @@ interface CfdSymbolStreamState {
   barsM1: Map<number, StreamOhlcBar>;
   barsM5: Map<number, StreamOhlcBar>;
   barsM15: Map<number, StreamOhlcBar>;
-  barsM30: Map<number, StreamOhlcBar>;
+  barsH1: Map<number, StreamOhlcBar>;
   barsH4: Map<number, StreamOhlcBar>;
   ws: any;
   reconnectTimer: NodeJS.Timeout | null;
@@ -2360,7 +2373,7 @@ function createCfdStreamState(sym: TradingSymbol): CfdSymbolStreamState {
     barsM1: new Map(),
     barsM5: new Map(),
     barsM15: new Map(),
-    barsM30: new Map(),
+    barsH1: new Map(),
     barsH4: new Map(),
     ws: null,
     reconnectTimer: null,
@@ -2455,7 +2468,7 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
   let pendingClearM1 = switchedBroker;
   let pendingClearM5 = switchedBroker;
   let pendingClearM15 = switchedBroker;
-  let pendingClearM30 = switchedBroker;
+  let pendingClearH1 = switchedBroker;
   let pendingClearH4 = switchedBroker;
 
   let ws: any;
@@ -2477,7 +2490,7 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
   const cs1 = `cs1_${suffix}`;
   const cs5 = `cs5_${suffix}`;
   const cs15 = `cs15_${suffix}`;
-  const cs30 = `cs30_${suffix}`;
+  const cs60 = `cs60_${suffix}`;
   const cs240 = `cs240_${suffix}`;
 
   ws.onopen = () => {
@@ -2506,9 +2519,9 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
     sendTvPacket(ws, 'resolve_symbol', [cs15, 'sds_sym_15', resolvedSpec]);
     sendTvPacket(ws, 'create_series', [cs15, 'sds_15', 's1', 'sds_sym_15', '15', 140, '']);
 
-    sendTvPacket(ws, 'chart_create_session', [cs30, '']);
-    sendTvPacket(ws, 'resolve_symbol', [cs30, 'sds_sym_30', resolvedSpec]);
-    sendTvPacket(ws, 'create_series', [cs30, 'sds_30', 's1', 'sds_sym_30', '30', 140, '']);
+    sendTvPacket(ws, 'chart_create_session', [cs60, '']);
+    sendTvPacket(ws, 'resolve_symbol', [cs60, 'sds_sym_60', resolvedSpec]);
+    sendTvPacket(ws, 'create_series', [cs60, 'sds_60', 's1', 'sds_sym_60', '60', 140, '']);
 
     sendTvPacket(ws, 'chart_create_session', [cs240, '']);
     sendTvPacket(ws, 'resolve_symbol', [cs240, 'sds_sym_240', resolvedSpec]);
@@ -2593,13 +2606,13 @@ function connectCfdWebSocket(symbol: TradingSymbol) {
             applyTvSeriesUpdate(st.barsM15, payload.sds_15.s);
             st.lastDataPacketMs = Date.now();
           }
-          if (Array.isArray(payload.sds_30?.s) && payload.sds_30.s.length > 0) {
-            if (pendingClearM30 && payload.sds_30.s.length >= 20) {
-              st.barsM30.clear();
-              pendingClearM30 = false;
+          if (Array.isArray(payload.sds_60?.s) && payload.sds_60.s.length > 0) {
+            if (pendingClearH1 && payload.sds_60.s.length >= 20) {
+              st.barsH1.clear();
+              pendingClearH1 = false;
               st.barsBrokerSymbol = brokerSym;
             }
-            applyTvSeriesUpdate(st.barsM30, payload.sds_30.s);
+            applyTvSeriesUpdate(st.barsH1, payload.sds_60.s);
             st.lastDataPacketMs = Date.now();
           }
           if (Array.isArray(payload.sds_240?.s) && payload.sds_240.s.length > 0) {
@@ -2657,7 +2670,7 @@ setInterval(() => {
       (st.barsM1.size < 20 ||
         st.barsM5.size < 20 ||
         st.barsM15.size < 20 ||
-        st.barsM30.size < 20 ||
+        st.barsH1.size < 20 ||
         st.barsH4.size < 20);
     // BTCUSD streams 24/7; recycle if heartbeats arrive without any tick/candle update for >45s
     const stalledCryptoFeed =
@@ -2678,8 +2691,8 @@ function getCfdStreamBars(symbol: TradingSymbol, timeframe: CisdTimeframe): Stre
   const map =
     timeframe === 'H4'
       ? st.barsH4
-      : timeframe === 'M30'
-      ? st.barsM30
+      : timeframe === 'H1'
+      ? st.barsH1
       : timeframe === 'M15'
       ? st.barsM15
       : timeframe === 'M5'
@@ -2690,7 +2703,7 @@ function getCfdStreamBars(symbol: TradingSymbol, timeframe: CisdTimeframe): Stre
 
 async function getLiveCisdFeed(
   symbol: TradingSymbol,
-  timeframe: CisdTimeframe = 'M30',
+  timeframe: CisdTimeframe = 'H1',
   forceFresh = false
 ): Promise<M15MarketFeedResult> {
   const mapping = YAHOO_SYMBOL_MAP[symbol];
@@ -2699,10 +2712,10 @@ async function getLiveCisdFeed(
 
   const cacheKey = `${symbol}:${timeframe}`;
 
-  // Priority 1: XM MT5 Live Bridge EA (100% matching XM broker M30/M5 bars & Bid price)
-  if ((timeframe === 'M30' || timeframe === 'M5') && isXmBridgeActive(symbol)) {
+  // Priority 1: XM MT5 Live Bridge EA (100% matching XM broker H1/M5 bars & Bid price)
+  if ((timeframe === 'H1' || timeframe === 'M5') && isXmBridgeActive(symbol)) {
     const rawBridgeBars =
-      timeframe === 'M5' ? xmBridge.barsByTf.M5 : xmBridge.barsByTf.M30;
+      timeframe === 'M5' ? xmBridge.barsByTf.M5 : xmBridge.barsByTf.H1;
 
     const bridgeFeed = buildCisdFeedFromBars({
       symbol,
@@ -2787,8 +2800,8 @@ async function getLiveCisdFeed(
   }
 }
 
-async function getLiveM30Feed(symbol: TradingSymbol): Promise<M15MarketFeedResult> {
-  return getLiveCisdFeed(symbol, 'M30');
+async function getLiveH1Feed(symbol: TradingSymbol): Promise<M15MarketFeedResult> {
+  return getLiveCisdFeed(symbol, 'H1');
 }
 
 async function getLiveTick(symbol: TradingSymbol): Promise<MarketTickResult> {
@@ -3235,7 +3248,7 @@ async function broadcastWebPush(payload: {
 
 async function runBackgroundMonitorCycle() {
   if (
-    (!persisted.m30Enabled &&
+    (!persisted.h1Enabled &&
       !persisted.m15Enabled &&
       !persisted.m5Enabled &&
       !persisted.m1Enabled) ||
@@ -3248,7 +3261,7 @@ async function runBackgroundMonitorCycle() {
   const waitingForColdStream = activeSymbols.some(
     (s) =>
       !isXmBridgeActive(s) &&
-      (cfdStreamBySymbol[s].barsM30.size < 20 || cfdStreamBySymbol[s].barsM5.size < 20)
+      (cfdStreamBySymbol[s].barsH1.size < 20 || cfdStreamBySymbol[s].barsM5.size < 20)
   );
   if (waitingForColdStream && Date.now() - monitorRuntime.serverBootMs < 10000) {
     return;
@@ -3259,8 +3272,8 @@ async function runBackgroundMonitorCycle() {
 
   try {
     const activeCisdTargets: CisdTimeframe[] = [];
-    if (persisted.m30Enabled && persisted.cisdTimeframes.includes('M30')) {
-      activeCisdTargets.push('M30');
+    if (persisted.h1Enabled && persisted.cisdTimeframes.includes('H1')) {
+      activeCisdTargets.push('H1');
     }
     if (persisted.m15Enabled && persisted.cisdTimeframes.includes('M15')) {
       activeCisdTargets.push('M15');
@@ -3285,7 +3298,7 @@ async function runBackgroundMonitorCycle() {
           ).getTime();
           const maxAge = YAHOO_CISD_PARAMS[cisdTf].maxAgeMinutes;
           const wallMaxMinutes =
-            cisdTf === 'M1' ? 30 : cisdTf === 'M5' ? 120 : cisdTf === 'M15' ? 240 : 360;
+            cisdTf === 'M1' ? 30 : cisdTf === 'M5' ? 120 : cisdTf === 'M15' ? 240 : 480;
           const dirSetting =
             cisdTf === 'M1'
               ? persisted.m1Direction || 'both'
@@ -3293,7 +3306,7 @@ async function runBackgroundMonitorCycle() {
               ? persisted.m5Direction
               : cisdTf === 'M15'
               ? persisted.m15Direction || 'both'
-              : persisted.m30Direction;
+              : persisted.h1Direction;
 
           // Chronological check of newly closed bars ([n-3] then [n-2])
           const candidateClosedBars = [
@@ -3430,7 +3443,7 @@ function generateXmLiveBridgeEaCode(ingestUrl: string): string {
 // 2. ติ๊ก "Allow WebRequest for listed URL:" แล้วเพิ่ม URL นี้:
 //    ${ingestUrl}
 // 3. นำไฟล์นี้ไปวางใน MQL5\\Experts แล้วลากใส่กราฟ US100Cash#, BTCUSD# หรือ XAUUSD# (TF ใดก็ได้)
-// 4. ระบบจะส่งแท่งเทียน M5, M30 และราคา Bid/Ask จาก XM เข้าเว็บทุกๆ 2 วินาที
+// 4. ระบบจะส่งแท่งเทียน M5, H1 และราคา Bid/Ask จาก XM เข้าเว็บทุกๆ 2 วินาที
 //+------------------------------------------------------------------+
 #property copyright "T305"
 #property version   "1.20"
@@ -3497,17 +3510,17 @@ void PushMarketSnapshot()
    int digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
    long serverOffsetSec = (long)(TimeCurrent() - TimeGMT());
    string broker = AccountInfoString(ACCOUNT_COMPANY);
-   string m5Json  = BuildRatesJson(PERIOD_M5,  serverOffsetSec, InpBarsToSend);
-   string m30Json = BuildRatesJson(PERIOD_M30, serverOffsetSec, InpBarsToSend);
+   string m5Json = BuildRatesJson(PERIOD_M5, serverOffsetSec, InpBarsToSend);
+   string h1Json = BuildRatesJson(PERIOD_H1, serverOffsetSec, InpBarsToSend);
 
    string payload = StringFormat(
-      "{\\"broker\\":\\"%s\\",\\"symbol\\":\\"%s\\",\\"bid\\":%.*f,\\"ask\\":%.*f,\\"barsM5\\":%s,\\"barsM30\\":%s}",
+      "{\\"broker\\":\\"%s\\",\\"symbol\\":\\"%s\\",\\"bid\\":%.*f,\\"ask\\":%.*f,\\"barsM5\\":%s,\\"barsH1\\":%s}",
       broker,
       _Symbol,
       digits, bid,
       digits, ask,
       m5Json,
-      m30Json
+      h1Json
    );
 
    char data[];
@@ -3615,12 +3628,14 @@ async function startServer() {
       body.barsM5 ?? (String(body.timeframe || '').toUpperCase() === 'M5' ? body.bars : undefined),
       serverOffsetSec
     );
-    const parsedM30 = parseBridgeBarsInput(
-      body.barsM30 ?? (String(body.timeframe || '').toUpperCase() === 'M30' ? body.bars : undefined),
+    const parsedH1 = parseBridgeBarsInput(
+      body.barsH1 ??
+        body.barsM30 ??
+        (String(body.timeframe || '').toUpperCase() === 'H1' ? body.bars : undefined),
       serverOffsetSec
     );
 
-    if ((!Number.isFinite(bid) || bid <= 0) && parsedM30.length === 0 && parsedM5.length === 0) {
+    if ((!Number.isFinite(bid) || bid <= 0) && parsedH1.length === 0 && parsedM5.length === 0) {
       res.status(400).json({ error: 'กรุณาส่งข้อมูลราคา bid หรือแท่งเทียนจาก MT5' });
       return;
     }
@@ -3640,12 +3655,12 @@ async function startServer() {
     if (Number.isFinite(bid) && bid > 0) xmBridge.bid = bid;
     if (Number.isFinite(ask) && ask > 0) xmBridge.ask = ask;
     if (parsedM5.length >= 20) xmBridge.barsByTf.M5 = parsedM5.slice(-180);
-    if (parsedM30.length >= 15) xmBridge.barsByTf.M30 = parsedM30.slice(-140);
+    if (parsedH1.length >= 15) xmBridge.barsByTf.H1 = parsedH1.slice(-140);
 
     cisdFeedCache.clear();
     tickCache.delete(targetSym);
 
-    if (persisted.m30Enabled || persisted.m5Enabled) {
+    if (persisted.h1Enabled || persisted.m15Enabled || persisted.m5Enabled || persisted.m1Enabled) {
       void runBackgroundMonitorCycle();
     }
 
@@ -3656,22 +3671,25 @@ async function startServer() {
       symbol: xmBridge.symbol,
       bid: xmBridge.bid,
       m5Bars: xmBridge.barsByTf.M5.length,
-      m30Bars: xmBridge.barsByTf.M30.length,
+      h1Bars: xmBridge.barsByTf.H1.length,
     });
   });
 
   app.get('/api/health', async (_req, res) => {
     if (
-      (persisted.m30Enabled || persisted.m5Enabled) &&
+      (persisted.h1Enabled || persisted.m15Enabled || persisted.m5Enabled || persisted.m1Enabled) &&
       Date.now() - monitorRuntime.lastCheckedMs > 20000
     ) {
       void runBackgroundMonitorCycle();
     }
     res.json({
       ok: true,
-      monitorEnabled: persisted.m30Enabled || persisted.m5Enabled,
-      m30Enabled: persisted.m30Enabled,
+      monitorEnabled:
+        persisted.h1Enabled || persisted.m15Enabled || persisted.m5Enabled || persisted.m1Enabled,
+      h1Enabled: persisted.h1Enabled,
+      m15Enabled: Boolean(persisted.m15Enabled),
       m5Enabled: persisted.m5Enabled,
+      m1Enabled: Boolean(persisted.m1Enabled),
       symbols: persisted.symbols,
       subscribersCount: persisted.subscriptions.length,
       lastCheckedAt: monitorRuntime.lastCheckedAt,
@@ -3733,32 +3751,32 @@ async function startServer() {
     }
   });
 
-  app.get('/api/market/m30', async (req, res) => {
+  app.get('/api/market/h1', async (req, res) => {
     const rawSymbol = String(req.query.symbol || 'US100').toUpperCase();
     if (!(rawSymbol in YAHOO_SYMBOL_MAP)) {
       res.status(400).json({ error: 'ไม่รองรับสินทรัพย์นี้' });
       return;
     }
     try {
-      const data = await getLiveCisdFeed(rawSymbol as TradingSymbol, 'M30');
+      const data = await getLiveCisdFeed(rawSymbol as TradingSymbol, 'H1');
       res.json(data);
     } catch (err: any) {
       res.status(502).json({
-        error: err?.message || 'ไม่สามารถดึงข้อมูลกราฟ M30 ได้ในขณะนี้',
+        error: err?.message || 'ไม่สามารถดึงข้อมูลกราฟ H1 ได้ในขณะนี้',
       });
     }
   });
 
   app.get('/api/market/cisd', async (req, res) => {
     const rawSymbol = String(req.query.symbol || 'US100').toUpperCase();
-    const rawTf = String(req.query.tf || 'M30').toUpperCase() as CisdTimeframe;
+    const rawTf = String(req.query.tf || 'H1').toUpperCase() as CisdTimeframe;
     const forceFresh = req.query.fresh === '1';
     if (!(rawSymbol in YAHOO_SYMBOL_MAP)) {
       res.status(400).json({ error: 'ไม่รองรับสินทรัพย์นี้' });
       return;
     }
     if (!CISD_CHART_TIMEFRAMES.includes(rawTf)) {
-      res.status(400).json({ error: 'รองรับเฉพาะ Timeframe H4, M30, M15, M5 และ M1 สำหรับระบบ CISD' });
+      res.status(400).json({ error: 'รองรับเฉพาะ Timeframe H4, H1, M15, M5 และ M1 สำหรับระบบ CISD' });
       return;
     }
     try {
@@ -3894,7 +3912,7 @@ async function startServer() {
     let okCount = 0;
     const payload = JSON.stringify({
       title: 'เชื่อมต่อแจ้งเตือนเข้ามือถือสำเร็จ',
-      body: 'เซิร์ฟเวอร์เชื่อมต่อมือถือเครื่องนี้แล้ว พร้อมรับสัญญาณ CISD M30 & M5 ทั้งโหมดจริงและจำลอง',
+      body: 'เซิร์ฟเวอร์เชื่อมต่อมือถือเครื่องนี้แล้ว พร้อมรับสัญญาณ CISD H1 & M5 ทั้งโหมดจริงและจำลอง',
       tag: `mobile-test-${Date.now()}`,
       url: '/',
     });
@@ -3921,7 +3939,7 @@ async function startServer() {
   app.get('/api/monitor/status', (_req, res) => {
     res.json({
       enabled: persisted.enabled,
-      m30Enabled: persisted.m30Enabled,
+      h1Enabled: persisted.h1Enabled,
       m15Enabled: Boolean(persisted.m15Enabled),
       m5Enabled: persisted.m5Enabled,
       m1Enabled: Boolean(persisted.m1Enabled),
@@ -3943,7 +3961,7 @@ async function startServer() {
         persisted.githubToken && persisted.githubUploadAllowed && persisted.githubAutoSyncCode
       ),
       direction: persisted.direction,
-      m30Direction: persisted.m30Direction,
+      h1Direction: persisted.h1Direction,
       m15Direction: persisted.m15Direction || 'both',
       m5Direction: persisted.m5Direction,
       m1Direction: persisted.m1Direction || 'both',
@@ -3975,8 +3993,14 @@ async function startServer() {
     if (typeof body.enabled === 'boolean') {
       persisted.enabled = body.enabled;
     }
-    if (typeof body.m30Enabled === 'boolean') {
-      persisted.m30Enabled = body.m30Enabled;
+    const incomingH1Enabled =
+      typeof body.h1Enabled === 'boolean'
+        ? body.h1Enabled
+        : typeof body.m30Enabled === 'boolean'
+        ? body.m30Enabled
+        : undefined;
+    if (typeof incomingH1Enabled === 'boolean') {
+      persisted.h1Enabled = incomingH1Enabled;
     }
     if (typeof body.m15Enabled === 'boolean') {
       persisted.m15Enabled = body.m15Enabled;
@@ -3993,13 +4017,16 @@ async function startServer() {
     persisted.aoTimeframes = ['M5'];
     if (Array.isArray(body.cisdTimeframes)) {
       const validCisd = body.cisdTimeframes
-        .map((t: unknown) => String(t).toUpperCase())
+        .map((t: unknown) => {
+          const up = String(t).toUpperCase();
+          return up === 'M30' ? 'H1' : up;
+        })
         .filter((t: string): t is CisdTimeframe =>
           CISD_TIMEFRAME_ORDER.includes(t as CisdTimeframe)
         );
       persisted.cisdTimeframes = Array.from(new Set<CisdTimeframe>(validCisd));
-      if (typeof body.m30Enabled !== 'boolean') {
-        persisted.m30Enabled = persisted.cisdTimeframes.includes('M30');
+      if (typeof incomingH1Enabled !== 'boolean') {
+        persisted.h1Enabled = persisted.cisdTimeframes.includes('H1');
       }
       if (typeof body.m15Enabled !== 'boolean') {
         persisted.m15Enabled = persisted.cisdTimeframes.includes('M15');
@@ -4011,14 +4038,14 @@ async function startServer() {
         persisted.m1Enabled = persisted.cisdTimeframes.includes('M1');
       }
     } else if (
-      typeof body.m30Enabled === 'boolean' ||
+      typeof incomingH1Enabled === 'boolean' ||
       typeof body.m15Enabled === 'boolean' ||
       typeof body.m5Enabled === 'boolean' ||
       typeof body.m1Enabled === 'boolean'
     ) {
       const nextTfs = new Set<CisdTimeframe>(persisted.cisdTimeframes);
-      if (persisted.m30Enabled) nextTfs.add('M30');
-      else nextTfs.delete('M30');
+      if (persisted.h1Enabled) nextTfs.add('H1');
+      else nextTfs.delete('H1');
       if (persisted.m15Enabled) nextTfs.add('M15');
       else nextTfs.delete('M15');
       if (persisted.m5Enabled) nextTfs.add('M5');
@@ -4070,12 +4097,13 @@ async function startServer() {
     ) {
       persisted.direction = body.direction;
     }
+    const incomingH1Dir = body.h1Direction ?? body.m30Direction;
     if (
-      body.m30Direction === 'both' ||
-      body.m30Direction === 'buy_only' ||
-      body.m30Direction === 'sell_only'
+      incomingH1Dir === 'both' ||
+      incomingH1Dir === 'buy_only' ||
+      incomingH1Dir === 'sell_only'
     ) {
-      persisted.m30Direction = body.m30Direction;
+      persisted.h1Direction = incomingH1Dir;
     }
     if (
       body.m15Direction === 'both' ||
@@ -4101,13 +4129,13 @@ async function startServer() {
 
     syncPersistence();
 
-    if (persisted.m30Enabled || persisted.m15Enabled || persisted.m5Enabled || persisted.m1Enabled) {
+    if (persisted.h1Enabled || persisted.m15Enabled || persisted.m5Enabled || persisted.m1Enabled) {
       void runBackgroundMonitorCycle();
     }
 
     res.json({
       enabled: persisted.enabled,
-      m30Enabled: persisted.m30Enabled,
+      h1Enabled: persisted.h1Enabled,
       m15Enabled: Boolean(persisted.m15Enabled),
       m5Enabled: persisted.m5Enabled,
       m1Enabled: Boolean(persisted.m1Enabled),
@@ -4126,7 +4154,7 @@ async function startServer() {
       serverRole: getServerRuntimeIdentity().role,
       serverLabel: getServerRuntimeIdentity().label,
       direction: persisted.direction,
-      m30Direction: persisted.m30Direction,
+      h1Direction: persisted.h1Direction,
       m15Direction: persisted.m15Direction || 'both',
       m5Direction: persisted.m5Direction,
       m1Direction: persisted.m1Direction || 'both',
@@ -4242,7 +4270,7 @@ async function startServer() {
       token,
       chatId,
       [
-        '✅ ทดสอบระบบแจ้งเตือน T305 (CISD M30 & M5)',
+        '✅ ทดสอบระบบแจ้งเตือน T305 (CISD H1 & M5)',
         '──────────────',
         'สถานะ: เชื่อมต่อ Telegram สำเร็จ',
         `สินทรัพย์ที่เฝ้าดู: ${activeSymbolsLabel}`,
@@ -4265,7 +4293,7 @@ async function startServer() {
     const symKey: TradingSymbol =
       rawSymbol in YAHOO_SYMBOL_MAP ? (rawSymbol as TradingSymbol) : 'US100';
     const symbol = symKey;
-    const timeframe = String(body.timeframe || 'M30').toUpperCase();
+    const timeframe = String(body.timeframe || 'H1').toUpperCase();
     const strategy: 'AO' | 'CISD' = body.strategy === 'CISD' ? 'CISD' : 'AO';
     const signal = body.signal === 'SELL' ? 'SELL' : 'BUY';
     const aoPrev = Number(body.aoPrev ?? 0);
@@ -4276,7 +4304,7 @@ async function startServer() {
     const mode = body.mode === 'live' ? 'live' : 'sim';
     const timestampIso = String(body.timestampIso || new Date().toISOString());
 
-    // H4 is view-only; allow CISD notifications on M30, M15, M5, and M1
+    // H4 is view-only; allow CISD notifications on H1, M15, M5, and M1
     if (
       timeframe === 'H4' ||
       strategy !== 'CISD' ||
@@ -4297,8 +4325,8 @@ async function startServer() {
 
     if (mode === 'live') {
       const isTfEnabled =
-        timeframe === 'M30'
-          ? persisted.m30Enabled
+        timeframe === 'H1'
+          ? persisted.h1Enabled
           : timeframe === 'M15'
           ? Boolean(persisted.m15Enabled)
           : timeframe === 'M5'
@@ -4314,7 +4342,7 @@ async function startServer() {
       const existingCisdEv = persisted.events.find(
         (e) =>
           e.symbol === symbol &&
-          (e.timeframe || 'M30') === timeframe &&
+          (e.timeframe || 'H1') === timeframe &&
           (e.strategy === strategy || (!e.strategy && strategy === 'CISD')) &&
           e.id.includes(timestampIso) &&
           e.signal === signal

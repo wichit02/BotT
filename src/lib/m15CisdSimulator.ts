@@ -17,7 +17,7 @@ export interface CisdTimeframeConfig {
 
 export const CISD_TIMEFRAMES: CisdTimeframeConfig[] = [
   { id: 'H4', label: 'H4', thName: '4 ชั่วโมง', minutes: 240, stepMult: 4.5 },
-  { id: 'M30', label: 'M30', thName: '30 นาที', minutes: 30, stepMult: 2.0 },
+  { id: 'H1', label: 'H1', thName: '1 ชั่วโมง', minutes: 60, stepMult: 2.6 },
   { id: 'M15', label: 'M15', thName: '15 นาที', minutes: 15, stepMult: 1.4 },
   { id: 'M5', label: 'M5', thName: '5 นาที', minutes: 5, stepMult: 0.9 },
   { id: 'M1', label: 'M1', thName: '1 นาที', minutes: 1, stepMult: 0.45 },
@@ -40,7 +40,7 @@ function roundToDigits(value: number, digits: number): number {
 function formatBarTime(date: Date, timeframe: CisdTimeframe): string {
   const hh = String(date.getHours()).padStart(2, '0');
   const mm = String(date.getMinutes()).padStart(2, '0');
-  if (timeframe === 'H4') {
+  if (timeframe === 'H4' || timeframe === 'H1') {
     const dd = String(date.getDate()).padStart(2, '0');
     const mon = String(date.getMonth() + 1).padStart(2, '0');
     return `${dd}/${mon} ${hh}:${mm}`;
@@ -78,11 +78,11 @@ function getTimeframePhaseShift(timeframe: CisdTimeframe): number {
 
 export function generateInitialCisdSeries(
   symbol: TradingSymbol = 'US100',
-  timeframe: CisdTimeframe = 'M30',
+  timeframe: CisdTimeframe = 'H1',
   count = 96
 ): CisdDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M30;
+  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.H1;
   const barStep = spec.stepSize * tfMeta.stepMult;
   const intervalMs = tfMeta.minutes * 60 * 1000;
   const rawBars: RawOhlcBar[] = [];
@@ -124,16 +124,16 @@ export function generateInitialM15Series(
   symbol: TradingSymbol = 'US100',
   count = 96
 ): CisdDetectionResult {
-  return generateInitialCisdSeries(symbol, 'M30', count);
+  return generateInitialCisdSeries(symbol, 'H1', count);
 }
 
 export function planNextCisdCloseDelta(
   barTimestampOrIndex: string | number,
   symbol: TradingSymbol = 'US100',
-  timeframe: CisdTimeframe = 'M30'
+  timeframe: CisdTimeframe = 'H1'
 ): number {
   const spec = SYMBOL_SPECS[symbol];
-  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M30;
+  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.H1;
   const barStep = spec.stepSize * tfMeta.stepMult;
   const intervalMs = tfMeta.minutes * 60 * 1000;
   const waveIdx =
@@ -150,14 +150,14 @@ export function planNextM15CloseDelta(
   barTimestampOrIndex: string | number,
   symbol: TradingSymbol = 'US100'
 ): number {
-  return planNextCisdCloseDelta(barTimestampOrIndex, symbol, 'M30');
+  return planNextCisdCloseDelta(barTimestampOrIndex, symbol, 'H1');
 }
 
 export function tickFormingCisdBar(
   existingBars: M15CisdBar[],
   nextPrice: number,
   symbol: TradingSymbol = 'US100',
-  timeframe: CisdTimeframe = 'M30'
+  timeframe: CisdTimeframe = 'H1'
 ): CisdDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
   if (existingBars.length === 0) {
@@ -197,10 +197,10 @@ export function finalizeCisdBarAndOpenNext(
   existingBars: M15CisdBar[],
   finalClose: number,
   symbol: TradingSymbol = 'US100',
-  timeframe: CisdTimeframe = 'M30'
+  timeframe: CisdTimeframe = 'H1'
 ): CisdDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M30;
+  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.H1;
   const intervalMs = tfMeta.minutes * 60 * 1000;
   if (existingBars.length === 0) {
     return generateInitialCisdSeries(symbol, timeframe);
@@ -251,17 +251,17 @@ export function finalizeM15BarAndOpenNext(
   finalClose: number,
   symbol: TradingSymbol = 'US100'
 ): CisdDetectionResult {
-  return finalizeCisdBarAndOpenNext(existingBars, finalClose, symbol, 'M30');
+  return finalizeCisdBarAndOpenNext(existingBars, finalClose, symbol, 'H1');
 }
 
 export function appendNextCisdBar(
   existingBars: M15CisdBar[],
   symbol: TradingSymbol = 'US100',
   forceSignal?: 'BUY' | 'SELL',
-  timeframe: CisdTimeframe = 'M30'
+  timeframe: CisdTimeframe = 'H1'
 ): CisdDetectionResult {
   const spec = SYMBOL_SPECS[symbol];
-  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.M30;
+  const tfMeta = CISD_TIMEFRAME_MAP[timeframe] || CISD_TIMEFRAME_MAP.H1;
   const barStep = spec.stepSize * tfMeta.stepMult;
   const intervalMs = tfMeta.minutes * 60 * 1000;
 
@@ -419,5 +419,5 @@ export function appendNextM15Bar(
   symbol: TradingSymbol = 'US100',
   forceSignal?: 'BUY' | 'SELL'
 ): CisdDetectionResult {
-  return appendNextCisdBar(existingBars, symbol, forceSignal, 'M30');
+  return appendNextCisdBar(existingBars, symbol, forceSignal, 'H1');
 }
