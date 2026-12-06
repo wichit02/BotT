@@ -9,8 +9,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'T305',
-    body: 'ตรวจพบสัญญาณ M30 / M5',
-    tag: 'cisd-m30-signal',
+    body: 'ตรวจพบสัญญาณ H1 / M5',
+    tag: 'cisd-h1-signal',
     url: '/',
   };
 
@@ -28,7 +28,7 @@ self.addEventListener('push', (event) => {
       body: payload.body,
       icon: '/pwa-192x192.png',
       badge: '/pwa-192x192.png',
-      tag: payload.tag || 'cisd-m30-signal',
+      tag: payload.tag || 'cisd-h1-signal',
       renotify: true,
       requireInteraction: true,
       vibrate: [450, 150, 450, 150, 450, 150, 450, 150, 450],

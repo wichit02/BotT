@@ -14,7 +14,7 @@ import { type CisdTimeframe, type LastCisdSignalInfo } from '../lib/cisdDetector
 import { generateInitialCisdSeries } from '../lib/m15CisdSimulator';
 import t305LogoImg from '../assets/images/t305_brand_logo_1796206197205.jpg';
 
-export type StatusChartTimeframe = 'H4' | 'M30' | 'M15' | 'M5' | 'M1';
+export type StatusChartTimeframe = 'H4' | 'H1' | 'M15' | 'M5' | 'M1';
 
 export interface TimeframeStatusItem {
   timeframe: StatusChartTimeframe;
@@ -38,7 +38,7 @@ interface MultiTimeframeStatusWindowProps {
   isWebMode?: boolean;
 }
 
-const STATUS_TIMEFRAMES: StatusChartTimeframe[] = ['H4', 'M30', 'M15', 'M5', 'M1'];
+const STATUS_TIMEFRAMES: StatusChartTimeframe[] = ['H4', 'H1', 'M15', 'M5', 'M1'];
 
 export const MultiTimeframeStatusWindow: React.FC<
   MultiTimeframeStatusWindowProps
@@ -91,7 +91,7 @@ export const MultiTimeframeStatusWindow: React.FC<
       );
 
       if (!cisdRes.ok) {
-        throw new Error('ดึงสถานะ H4 / M30 / M15 / M5 / M1 ไม่สำเร็จ');
+        throw new Error('ดึงสถานะ H4 / H1 / M15 / M5 / M1 ไม่สำเร็จ');
       }
 
       const cisdData = (await cisdRes.json()) as {
@@ -133,7 +133,7 @@ export const MultiTimeframeStatusWindow: React.FC<
       }
 
       if (nextItems.length === 0) {
-        throw new Error('ดึงสถานะ H4 / M30 / M15 / M5 / M1 ไม่สำเร็จ');
+        throw new Error('ดึงสถานะ H4 / H1 / M15 / M5 / M1 ไม่สำเร็จ');
       }
 
       setItems(nextItems);
@@ -247,14 +247,14 @@ export const MultiTimeframeStatusWindow: React.FC<
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100 sm:text-lg">
-                    T305 · สรุปสถานะ CISD (H4, M30, M15, M5 &amp; M1) · {symbol}
+                    T305 · สรุปสถานะ CISD (H4, H1, M15, M5 &amp; M1) · {symbol}
                   </h2>
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-300">
                     {spec.brokerLabel}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  เปรียบเทียบโครงสร้าง CISD Timeframe H4 (ดูแนวโน้มหลัก ไม่แจ้งเตือน) กับ M30, M15, M5 และ M1
+                  เปรียบเทียบโครงสร้าง CISD Timeframe H4 (ดูแนวโน้มหลัก ไม่แจ้งเตือน) กับ H1, M15, M5 และ M1
                 </p>
               </div>
             </div>
@@ -334,7 +334,7 @@ export const MultiTimeframeStatusWindow: React.FC<
             </span>
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
-                ภาพรวมระบบ (H4 · M30 · M15 · M5 · M1 CISD)
+                ภาพรวมระบบ (H4 · H1 · M15 · M5 · M1 CISD)
               </p>
               <p
                 className={`mt-0.5 text-base font-semibold sm:text-lg ${
@@ -359,7 +359,7 @@ export const MultiTimeframeStatusWindow: React.FC<
           </div>
         </div>
 
-        {/* 5 Cards: H4 CISD (No Alert), M30, M15, M5 & M1 CISD */}
+        {/* 5 Cards: H4 CISD (No Alert), H1, M15, M5 & M1 CISD */}
         <div className="grid grid-cols-1 gap-4 p-4 sm:p-6 md:grid-cols-2 lg:grid-cols-3">
           {STATUS_TIMEFRAMES.map((tf) => {
             const item = items.find((i) => i.timeframe === tf);
@@ -402,8 +402,8 @@ export const MultiTimeframeStatusWindow: React.FC<
                       <span className="rounded-lg bg-slate-200/60 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300 sm:text-sm">
                         {isH4
                           ? 'CISD (4 ชั่วโมง)'
-                          : tf === 'M30'
-                          ? 'CISD (30 นาที)'
+                          : tf === 'H1'
+                          ? 'CISD (1 ชั่วโมง)'
                           : tf === 'M15'
                           ? 'CISD (15 นาที)'
                           : tf === 'M5'
@@ -532,7 +532,7 @@ export const MultiTimeframeStatusWindow: React.FC<
         {!isWebMode && (
           <div className="border-t border-slate-200/70 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-900/60 px-5 py-3.5 text-center text-sm text-slate-600 dark:text-slate-400 sm:px-6 sm:text-left">
             แตะที่การ์ด <span className="font-semibold text-slate-700 dark:text-slate-200">H4</span>,{' '}
-            <span className="font-semibold text-slate-700 dark:text-slate-200">M30</span>,{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">H1</span>,{' '}
             <span className="font-semibold text-slate-700 dark:text-slate-200">M15</span>,{' '}
             <span className="font-semibold text-slate-700 dark:text-slate-200">M5</span> หรือ{' '}
             <span className="font-semibold text-slate-700 dark:text-slate-200">M1</span> เพื่อเปิดดูกราฟแบบละเอียดได้ทันที
